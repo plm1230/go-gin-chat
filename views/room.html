@@ -40,6 +40,18 @@
                     </div>
                 </div>
             </li>
+            <li class="followinglist">
+                <a class="a-following-list"><span class="glyphicon glyphicon-heart"></span>关注列表</a>
+                <div class="popover fade bottom in">
+                    <div class="arrow"></div>
+                    <h3 class="popover-title">关注用户</h3>
+                    <div class="popover-content scrollbar-macosx">
+                        <ul class="ul-following-list">
+                            <!-- 关注列表将通过JavaScript动态加载 -->
+                        </ul>
+                    </div>
+                </div>
+            </li>
 
             <li><a class="_logout" href="javascript:;"> 退出登录 </a></li>
         </ul>
@@ -81,8 +93,8 @@
                     {{else}}
 
                         <li class="left">
-                            <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
-                            <b>{{ .username }}</b>
+                            <img src="/static/images/user/{{ .avatar_id }}.png" alt="" data-uid="{{ .user_id }}" data-username="{{ .username }}" class="user-avatar">
+                            <b data-uid="{{ .user_id }}" data-username="{{ .username }}" class="user-name">{{ .username }}</b>
                             <i>{{ .created_at }}</i>
                             {{ if eq .image_url $nullSrl }}
 
@@ -226,6 +238,87 @@
 
 <script>
 
+    // 加载关注列表
+    function loadFollowingList() {
+        $.get('/following-list', function(response) {
+            if (response.code === 0) {
+                var followingList = response.data || [];
+                var ul = $('.ul-following-list');
+                ul.empty();
+                
+                for (var i = 0; i < followingList.length; i++) {
+                    var user = followingList[i];
+                    var onlineStatus = user.is_online ? '在线' : '离线';
+                    var statusClass = user.is_online ? 'online' : 'offline';
+                    ul.append('<li data-uid="' + user.id + '" data-username="' + user.username + '" class="following-user-item">' +
+                        '<img src="/static/images/user/' + user.avatar_id + '.png" alt="">' +
+                        '<b>' + user.username + '</b>' +
+                        '<span class="online-status ' + statusClass + '">' + onlineStatus + '</span>' +
+                        '</li>');
+                }
+            }
+        });
+    }
+    
+    // 关注用户
+    function followUser(uid) {
+        $.post('/follow', { following_id: uid }, function(response) {
+            if (response.code === 0) {
+                layer.msg('关注成功');
+                loadFollowingList();
+            } else {
+                layer.msg('关注失败');
+            }
+        });
+    }
+    
+    // 取消关注用户
+    function unfollowUser(uid) {
+        $.post('/unfollow', { following_id: uid }, function(response) {
+            if (response.code === 0) {
+                layer.msg('取消关注成功');
+                loadFollowingList();
+            } else {
+                layer.msg('取消关注失败');
+            }
+        });
+    }
+    
+    // 显示用户操作菜单
+    function showUserMenu(uid, username) {
+        layer.open({
+            content: '选择操作',
+            btn: ['关注', '取消关注', '取消'],
+            yes: function(index) {
+                followUser(uid);
+                layer.close(index);
+            },
+            btn2: function(index) {
+                unfollowUser(uid);
+                layer.close(index);
+            }
+        });
+    }
+    
+    // 点击关注列表按钮时加载关注列表
+    $('.a-following-list').click(function() {
+        loadFollowingList();
+    });
+    
+    // 点击用户头像或用户名时显示操作菜单
+    $(document).on('click', '.user-avatar, .user-name', function() {
+        var uid = $(this).attr('data-uid');
+        var username = $(this).attr('data-username');
+        showUserMenu(uid, username);
+    });
+    
+    // 点击用户列表中的用户时显示操作菜单
+    $(document).on('click', '.ul-user-list li', function() {
+        var uid = $(this).attr('data-uid');
+        var username = $(this).find('b').text();
+        showUserMenu(uid, username);
+    });
+    
     $("._logout").click(function () {
         clearCookie();
         window.location.assign("/");
