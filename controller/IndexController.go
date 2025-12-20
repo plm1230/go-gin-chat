@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
@@ -126,5 +127,85 @@ func Pagination(c *gin.Context) {
 		"data": map[string]interface{}{
 			"list": msgList,
 		},
+	})
+}
+
+// 关注用户
+func FollowUser(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	followerId := int(userInfo["uid"].(uint))
+	followingId, _ := strconv.Atoi(c.PostForm("following_id"))
+
+	if err := models.FollowUser(followerId, followingId); err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 1,
+			"msg":  "关注失败",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"msg":  "关注成功",
+	})
+}
+
+// 取消关注用户
+func UnfollowUser(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	followerId := int(userInfo["uid"].(uint))
+	followingId, _ := strconv.Atoi(c.PostForm("following_id"))
+
+	if err := models.UnfollowUser(followerId, followingId); err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 1,
+			"msg":  "取消关注失败",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"msg":  "取消关注成功",
+	})
+}
+
+// 获取关注列表
+func GetFollowingList(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	followerId := int(userInfo["uid"].(uint))
+
+	followingList := models.GetFollowingList(followerId)
+	onlineUserIds := primary.AllOnlineUserIds()
+
+	// 为每个关注用户添加在线状态
+	for i, user := range followingList {
+		isOnline := false
+		for _, onlineId := range onlineUserIds {
+			if int(user["id"].(uint32)) == onlineId {
+				isOnline = true
+				break
+			}
+		}
+		followingList[i]["is_online"] = isOnline
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": followingList,
+	})
+}
+
+// 检查是否已关注
+func IsFollowing(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	followerId := int(userInfo["uid"].(uint))
+	followingId, _ := strconv.Atoi(c.Query("following_id"))
+
+	isFollowing := models.IsFollowing(followerId, followingId)
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": isFollowing,
 	})
 }

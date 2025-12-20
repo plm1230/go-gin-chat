@@ -109,6 +109,10 @@ func (goServe *GoServe) GetOnlineRoomUserCount(roomId int) int {
 	return GetOnlineRoomUserCount(roomId)
 }
 
+func (goServe *GoServe) GetAllOnlineUserIds() []int {
+	return GetAllOnlineUserIds()
+}
+
 func Run(gin *gin.Context) {
 
 	// @see https://github.com/gorilla/websocket/issues/523
@@ -512,4 +516,26 @@ func GetOnlineUserCount() int {
 
 func GetOnlineRoomUserCount(roomId int) int {
 	return len(rooms[roomId])
+}
+
+// 获取所有在线用户的ID
+func GetAllOnlineUserIds() []int {
+	var userIds []int
+	for _, roomClients := range rooms {
+		for _, client := range roomClients {
+			uid, _ := strconv.Atoi(client.(wsClients).Uid)
+			// 避免重复添加相同的用户ID
+			found := false
+			for _, existingId := range userIds {
+				if existingId == uid {
+					found = true
+					break
+				}
+			}
+			if !found {
+				userIds = append(userIds, uid)
+			}
+		}
+	}
+	return userIds
 }

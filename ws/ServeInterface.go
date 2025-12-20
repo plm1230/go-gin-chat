@@ -6,4 +6,5 @@ type ServeInterface interface {
 	RunWs(gin *gin.Context)
 	GetOnlineUserCount() int
 	GetOnlineRoomUserCount(roomId int) int
+	GetAllOnlineUserIds() []int
 }

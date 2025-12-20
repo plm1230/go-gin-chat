@@ -1,18 +1,28 @@
 package models
 
 import (
-	"gorm.io/gorm"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 type User struct {
 	gorm.Model
 	ID        uint
-	Username  string `json:"username"`
-	Password  string `json:"password"`
-	AvatarId  string `json:"avatar_id"`
+	Username  string    `json:"username"`
+	Password  string    `json:"password"`
+	AvatarId  string    `json:"avatar_id"`
 	CreatedAt time.Time `time_format:"2006-01-02 15:04:05"`
 	UpdatedAt time.Time `time_format:"2006-01-02 15:04:05"`
+}
+
+type Follow struct {
+	gorm.Model
+	ID          uint
+	FollowerId  int `json:"follower_id"`
+	FollowingId int `json:"following_id"`
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 func AddUser(value interface{}) User {
@@ -40,9 +50,41 @@ func FindUserByField(field, value string) User {
 	return u
 }
 
-func GetOnlineUserList(uids []float64 ) []map[string]interface{} {
+func GetOnlineUserList(uids []float64) []map[string]interface{} {
 	var results []map[string]interface{}
 	ChatDB.Where("id IN ?", uids).Find(&results)
 
+	return results
+}
+
+// 关注用户
+func FollowUser(followerId, followingId int) error {
+	follow := Follow{
+		FollowerId:  followerId,
+		FollowingId: followingId,
+	}
+	return ChatDB.Create(&follow).Error
+}
+
+// 取消关注用户
+func UnfollowUser(followerId, followingId int) error {
+	return ChatDB.Where("follower_id = ? AND following_id = ?", followerId, followingId).Delete(&Follow{}).Error
+}
+
+// 检查是否已关注
+func IsFollowing(followerId, followingId int) bool {
+	var count int64
+	ChatDB.Model(&Follow{}).Where("follower_id = ? AND following_id = ?", followerId, followingId).Count(&count)
+	return count > 0
+}
+
+// 获取关注列表
+func GetFollowingList(followerId int) []map[string]interface{} {
+	var results []map[string]interface{}
+	ChatDB.Table("follows").
+		Select("users.id, users.username, users.avatar_id").
+		Joins("INNER JOIN users ON users.id = follows.following_id").
+		Where("follows.follower_id = ?", followerId).
+		Find(&results)
 	return results
 }
