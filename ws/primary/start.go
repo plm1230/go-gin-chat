@@ -30,3 +30,10 @@ func OnlineUserCount() int {
 func OnlineRoomUserCount(roomId int) int {
 	return Create().GetOnlineRoomUserCount(roomId)
 }
+
+func GetOnlineUserIds() []uint {
+	// 注意：这里需要根据实际的ServeInterface实现来处理
+	// 目前ServeInterface可能没有这个方法，我们需要更新它
+	// 为了快速实现，我们直接调用go_ws包的方法
+	return go_ws.GetOnlineUserIds()
+}

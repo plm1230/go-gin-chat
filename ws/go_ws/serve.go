@@ -513,3 +513,14 @@ func GetOnlineUserCount() int {
 func GetOnlineRoomUserCount(roomId int) int {
 	return len(rooms[roomId])
 }
+
+func GetOnlineUserIds() []uint {
+	var userIds []uint
+	for _, roomClients := range rooms {
+		for _, client := range roomClients {
+			uid, _ := strconv.ParseUint(client.(wsClients).Uid, 10, 32)
+			userIds = append(userIds, uint(uid))
+		}
+	}
+	return userIds
+}

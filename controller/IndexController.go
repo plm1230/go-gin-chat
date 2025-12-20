@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
@@ -126,5 +127,70 @@ func Pagination(c *gin.Context) {
 		"data": map[string]interface{}{
 			"list": msgList,
 		},
+	})
+}
+
+func Follow(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	followerId := userInfo["uid"].(uint)
+	followingIdStr := c.PostForm("following_id")
+	followingId, _ := strconv.ParseUint(followingIdStr, 10, 32)
+
+	if err := models.FollowUser(followerId, uint(followingId)); err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 1,
+			"message": "关注失败",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"message": "关注成功",
+	})
+}
+
+func Unfollow(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	followerId := userInfo["uid"].(uint)
+	followingIdStr := c.PostForm("following_id")
+	followingId, _ := strconv.ParseUint(followingIdStr, 10, 32)
+
+	if err := models.UnfollowUser(followerId, uint(followingId)); err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 1,
+			"message": "取消关注失败",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"message": "取消关注成功",
+	})
+}
+
+func GetFollowingList(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	followerId := userInfo["uid"].(uint)
+
+	followingList := models.GetFollowingList(followerId)
+	onlineUserIds := primary.GetOnlineUserIds()
+
+	// 为每个关注用户添加在线状态
+	for i, user := range followingList {
+		isOnline := false
+		for _, onlineUid := range onlineUserIds {
+			if user["id"] == onlineUid {
+				isOnline = true
+				break
+			}
+		}
+		followingList[i]["is_online"] = isOnline
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": followingList,
 	})
 }

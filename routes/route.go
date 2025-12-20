@@ -31,14 +31,17 @@ func InitRoute() *gin.Engine {
 		sr.GET("/ws", primary.Start)
 
 		authorized := sr.Group("/", session.AuthSessionMiddle())
-		{
-			//authorized.GET("/ws", ws.Run)
-			authorized.GET("/home", controller.Home)
-			authorized.GET("/room/:room_id", controller.Room)
-			authorized.GET("/private-chat", controller.PrivateChat)
-			authorized.POST("/img-kr-upload", controller.ImgKrUpload)
-			authorized.GET("/pagination", controller.Pagination)
-		}
+	{
+		//authorized.GET("/ws", ws.Run)
+		authorized.GET("/home", controller.Home)
+		authorized.GET("/room/:room_id", controller.Room)
+		authorized.GET("/private-chat", controller.PrivateChat)
+		authorized.POST("/img-kr-upload", controller.ImgKrUpload)
+		authorized.GET("/pagination", controller.Pagination)
+		authorized.POST("/follow", controller.Follow)
+		authorized.POST("/unfollow", controller.Unfollow)
+		authorized.GET("/following-list", controller.GetFollowingList)
+	}
 
 	}
 
