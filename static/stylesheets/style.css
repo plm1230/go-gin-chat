@@ -252,6 +252,30 @@ ul{
 	color: #272;
 }
 
+.rooms .room_list a .unread-badge {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	background-color: #ff4444;
+	color: white;
+	font-size: 12px;
+	font-weight: bold;
+	border-radius: 50%;
+	width: 24px;
+	height: 24px;
+	line-height: 24px;
+	text-align: center;
+	display: none;
+}
+
+.rooms .room_list a .unread-badge.show {
+	display: block;
+}
+
+.rooms .room_list a .unread-badge.over-99::after {
+	content: '99+';
+}
+
 
  /*  -------------------------------------------------------room------------------------------- */
 

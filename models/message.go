@@ -1,10 +1,13 @@
 package models
 
 import (
-	"gorm.io/gorm"
 	"sort"
 	"strconv"
 	"time"
+
+	"go-gin-chat/services/helper"
+
+	"gorm.io/gorm"
 )
 
 type Message struct {
@@ -17,6 +20,20 @@ type Message struct {
 	ImageUrl  string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type MessageReadStatus struct {
+	ID                int
+	UserId            int
+	RoomId            int
+	LastReadMessageId int
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	DeletedAt         *time.Time
+}
+
+func (MessageReadStatus) TableName() string {
+	return "message_read_status"
 }
 
 func SaveContent(value interface{}) Message {
@@ -39,7 +56,7 @@ func SaveContent(value interface{}) Message {
 	return m
 }
 
-func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
+func GetLimitMsg(roomId string, offset int) []map[string]interface{} {
 
 	var results []map[string]interface{}
 	ChatDB.Model(&Message{}).
@@ -52,7 +69,7 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 		Limit(100).
 		Scan(&results)
 
-	if offset == 0{
+	if offset == 0 {
 		sort.Slice(results, func(i, j int) bool {
 			return results[i]["id"].(uint32) < results[j]["id"].(uint32)
 		})
@@ -61,7 +78,7 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 	return results
 }
 
-func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
+func GetLimitPrivateMsg(uid, toUId string, offset int) []map[string]interface{} {
 
 	var results []map[string]interface{}
 	ChatDB.Model(&Message{}).
@@ -77,11 +94,48 @@ func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
 		Limit(100).
 		Scan(&results)
 
-	if offset == 0{
+	if offset == 0 {
 		sort.Slice(results, func(i, j int) bool {
 			return results[i]["id"].(uint32) < results[j]["id"].(uint32)
 		})
 	}
 
 	return results
+}
+
+// 获取未读消息数量
+func GetUnreadCount(roomId string, userId int) int {
+	var lastReadId int
+	ChatDB.Model(&MessageReadStatus{}).
+		Select("last_read_message_id").
+		Where("user_id = ? AND room_id = ?", userId, roomId).
+		Scan(&lastReadId)
+
+	var unreadCount int64
+	ChatDB.Model(&Message{}).
+		Where("room_id = ? AND id > ? AND to_user_id = 0", roomId, lastReadId).
+		Count(&unreadCount)
+
+	return int(unreadCount)
+}
+
+// 更新最后读取的消息ID
+func UpdateLastReadMessageId(roomId string, userId int, lastMsgId int) {
+	var count int64
+	ChatDB.Model(&MessageReadStatus{}).
+		Where("user_id = ? AND room_id = ?", userId, roomId).
+		Count(&count)
+
+	if count > 0 {
+		ChatDB.Model(&MessageReadStatus{}).
+			Where("user_id = ? AND room_id = ?", userId, roomId).
+			Update("last_read_message_id", lastMsgId)
+	} else {
+		status := MessageReadStatus{
+			UserId:            userId,
+			RoomId:            helper.StringToInt(roomId),
+			LastReadMessageId: lastMsgId,
+		}
+		ChatDB.Create(&status)
+	}
 }
