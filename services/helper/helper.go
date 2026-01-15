@@ -3,6 +3,7 @@ package helper
 import (
 	"crypto/md5"
 	"encoding/hex"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -40,4 +41,9 @@ func Md5Encrypt(s string) string {
 
 func MbStrLen(str string) int {
 	return utf8.RuneCountInString(str)
+}
+
+func StringToInt(s string) int {
+	i, _ := strconv.Atoi(s)
+	return i
 }

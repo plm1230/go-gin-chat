@@ -34,14 +34,19 @@
 			<div class="room_list">
 
 				{{range .rooms}}
-
 				<div class="col-xs-6 col-sm-6 col-md-4">
 					<a href="/room/{{ .id }}" class="thumbnail">
 						<img src="/static/images/rooms/{{ .id }}.jpg" alt="聊天室{{ .id }}">
 						<span><span class='glyphicon glyphicon-user'></span>&nbsp;{{ .num }}</span>
+						{{ if gt .unread 0 }}
+							{{ if gt .unread 99 }}
+								<span class="unread-badge show over-99"></span>
+							{{ else }}
+								<span class="unread-badge show">{{ .unread }}</span>
+							{{ end }}
+						{{ end }}
 					</a>
 				</div>
-
 				{{ end }}
 			</div>
 		</div>

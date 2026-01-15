@@ -1,13 +1,14 @@
 package controller
 
 import (
-	"github.com/gin-gonic/gin"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
 	"go-gin-chat/ws/primary"
 	"net/http"
 	"strconv"
+
+	"github.com/gin-gonic/gin"
 )
 
 func Index(c *gin.Context) {
@@ -35,13 +36,15 @@ func Logout(c *gin.Context) {
 
 func Home(c *gin.Context) {
 	userInfo := user_service.GetUserInfo(c)
+	uid := userInfo["uid"].(uint)
+
 	rooms := []map[string]interface{}{
-		{"id": 1, "num": primary.OnlineRoomUserCount(1)},
-		{"id": 2, "num": primary.OnlineRoomUserCount(2)},
-		{"id": 3, "num": primary.OnlineRoomUserCount(3)},
-		{"id": 4, "num": primary.OnlineRoomUserCount(4)},
-		{"id": 5, "num": primary.OnlineRoomUserCount(5)},
-		{"id": 6, "num": primary.OnlineRoomUserCount(6)},
+		{"id": 1, "num": primary.OnlineRoomUserCount(1), "unread": message_service.GetUnreadCount("1", int(uid))},
+		{"id": 2, "num": primary.OnlineRoomUserCount(2), "unread": message_service.GetUnreadCount("2", int(uid))},
+		{"id": 3, "num": primary.OnlineRoomUserCount(3), "unread": message_service.GetUnreadCount("3", int(uid))},
+		{"id": 4, "num": primary.OnlineRoomUserCount(4), "unread": message_service.GetUnreadCount("4", int(uid))},
+		{"id": 5, "num": primary.OnlineRoomUserCount(5), "unread": message_service.GetUnreadCount("5", int(uid))},
+		{"id": 6, "num": primary.OnlineRoomUserCount(6), "unread": message_service.GetUnreadCount("6", int(uid))},
 	}
 
 	c.HTML(http.StatusOK, "index.html", gin.H{
@@ -61,7 +64,17 @@ func Room(c *gin.Context) {
 	}
 
 	userInfo := user_service.GetUserInfo(c)
+	uid := userInfo["uid"].(uint)
 	msgList := message_service.GetLimitMsg(roomId, 0)
+
+	// 更新已读状态：无论是否有消息，都要更新已读状态
+	if len(msgList) > 0 {
+		lastMsgId := int(msgList[len(msgList)-1]["id"].(uint32))
+		message_service.UpdateLastReadMessageId(roomId, int(uid), lastMsgId)
+	} else {
+		// 房间没有消息时，将lastReadMessageId设为0
+		message_service.UpdateLastReadMessageId(roomId, int(uid), 0)
+	}
 
 	c.HTML(http.StatusOK, "room.html", gin.H{
 		"user_info":      userInfo,
@@ -126,5 +139,30 @@ func Pagination(c *gin.Context) {
 		"data": map[string]interface{}{
 			"list": msgList,
 		},
+	})
+}
+
+// 获取用户在所有房间的未读消息数量
+func GetUnreadCounts(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	if len(userInfo) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 401,
+			"msg":  "未登录",
+		})
+		return
+	}
+
+	uid := userInfo["uid"].(uint)
+	unreadCounts := make(map[string]int)
+
+	for i := 1; i <= 6; i++ {
+		roomId := strconv.Itoa(i)
+		unreadCounts[roomId] = message_service.GetUnreadCount(roomId, int(uid))
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": unreadCounts,
 	})
 }
