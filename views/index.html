@@ -39,6 +39,9 @@
 					<a href="/room/{{ .id }}" class="thumbnail">
 						<img src="/static/images/rooms/{{ .id }}.jpg" alt="聊天室{{ .id }}">
 						<span><span class='glyphicon glyphicon-user'></span>&nbsp;{{ .num }}</span>
+						{{if gt .unread 0}}
+						<span class="unread-badge">{{ .unread }}</span>
+						{{end}}
 					</a>
 				</div>
 
