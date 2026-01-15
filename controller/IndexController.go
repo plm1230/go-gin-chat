@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
+	"go-gin-chat/services/unread_service"
 	"go-gin-chat/services/user_service"
 	"go-gin-chat/ws/primary"
 	"net/http"
@@ -35,13 +36,17 @@ func Logout(c *gin.Context) {
 
 func Home(c *gin.Context) {
 	userInfo := user_service.GetUserInfo(c)
-	rooms := []map[string]interface{}{
-		{"id": 1, "num": primary.OnlineRoomUserCount(1)},
-		{"id": 2, "num": primary.OnlineRoomUserCount(2)},
-		{"id": 3, "num": primary.OnlineRoomUserCount(3)},
-		{"id": 4, "num": primary.OnlineRoomUserCount(4)},
-		{"id": 5, "num": primary.OnlineRoomUserCount(5)},
-		{"id": 6, "num": primary.OnlineRoomUserCount(6)},
+	uid := int(userInfo["uid"].(uint))
+	unreadCounts := unread_service.GetAllUnreadCounts(uid)
+	
+	rooms := []map[string]interface{}{}
+	for i := 1; i <= 6; i++ {
+		unreadCount := unreadCounts[i]
+		rooms = append(rooms, map[string]interface{}{
+			"id":           i,
+			"num":          primary.OnlineRoomUserCount(i),
+			"unread_count": unreadCount,
+		})
 	}
 
 	c.HTML(http.StatusOK, "index.html", gin.H{
@@ -61,6 +66,10 @@ func Room(c *gin.Context) {
 	}
 
 	userInfo := user_service.GetUserInfo(c)
+	uid := int(userInfo["uid"].(uint))
+	roomIdInt, _ := strconv.Atoi(roomId)
+	unread_service.ClearUnreadCount(uid, roomIdInt)
+	
 	msgList := message_service.GetLimitMsg(roomId, 0)
 
 	c.HTML(http.StatusOK, "room.html", gin.H{

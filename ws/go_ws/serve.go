@@ -5,6 +5,7 @@ import (
 	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/safe"
+	"go-gin-chat/services/unread_service"
 	"go-gin-chat/ws"
 	"log"
 	"net/http"
@@ -357,6 +358,8 @@ func notify(conn *websocket.Conn, msg string) {
 	for _, con := range assignRoom {
 		if con.(wsClients).RemoteAddr != conn.RemoteAddr().String() {
 			con.(wsClients).Conn.WriteMessage(websocket.TextMessage, []byte(msg))
+			userId, _ := strconv.Atoi(con.(wsClients).Uid)
+			unread_service.IncrementUnreadMessage(userId, roomIdInt)
 		}
 	}
 	<-chNotify
