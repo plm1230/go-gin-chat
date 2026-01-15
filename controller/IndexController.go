@@ -1,13 +1,15 @@
 package controller
 
 import (
-	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
 	"go-gin-chat/ws/primary"
 	"net/http"
 	"strconv"
+
+	"github.com/gin-gonic/gin"
 )
 
 func Index(c *gin.Context) {
@@ -44,6 +46,18 @@ func Home(c *gin.Context) {
 		{"id": 6, "num": primary.OnlineRoomUserCount(6)},
 	}
 
+	userId := int(userInfo["uid"].(uint))
+	unreadCounts := models.GetAllUnreadCounts(userId)
+
+	for i := range rooms {
+		roomId := rooms[i]["id"].(int)
+		if count, ok := unreadCounts[roomId]; ok {
+			rooms[i]["unread"] = count
+		} else {
+			rooms[i]["unread"] = 0
+		}
+	}
+
 	c.HTML(http.StatusOK, "index.html", gin.H{
 		"rooms":     rooms,
 		"user_info": userInfo,
@@ -62,6 +76,10 @@ func Room(c *gin.Context) {
 
 	userInfo := user_service.GetUserInfo(c)
 	msgList := message_service.GetLimitMsg(roomId, 0)
+
+	roomIdInt, _ := strconv.Atoi(roomId)
+	userId := int(userInfo["uid"].(uint))
+	models.ClearUnreadCount(userId, roomIdInt)
 
 	c.HTML(http.StatusOK, "room.html", gin.H{
 		"user_info":      userInfo,

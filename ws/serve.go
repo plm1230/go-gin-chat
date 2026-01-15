@@ -247,7 +247,6 @@ func formatServeMsgStr(status int) []byte {
 		intUid, _ := strconv.Atoi(stringUid)
 
 		if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
-			// 存在图片
 			models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
@@ -264,6 +263,9 @@ func formatServeMsgStr(status int) []byte {
 			})
 		}
 
+		if status == msgTypeSend {
+			models.IncrementUnreadCountForRoom(roomIdInt, intUid)
+		}
 	}
 
 	if status == msgTypeGetOnlineUser {
