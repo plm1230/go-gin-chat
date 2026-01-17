@@ -30,3 +30,7 @@ func OnlineUserCount() int {
 func OnlineRoomUserCount(roomId int) int {
 	return Create().GetOnlineRoomUserCount(roomId)
 }
+
+func NotifyRecall(roomId string, messageId int) {
+	Create().NotifyRecall(roomId, messageId)
+}

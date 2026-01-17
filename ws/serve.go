@@ -28,6 +28,27 @@ func (serve *Serve) GetOnlineRoomUserCount(roomId int) int  {
 	return GetOnlineRoomUserCount(roomId)
 }
 
+func (serve *Serve) NotifyRecall(roomId string, messageId int) {
+	roomIdInt, _ := strconv.Atoi(roomId)
+	
+	data := map[string]interface{}{
+		"message_id": messageId,
+		"room_id":    roomId,
+		"time":       time.Now().UnixNano() / 1e6,
+	}
+
+	jsonStrServeMsg := msg{
+		Status: 6,
+		Data:   data,
+	}
+	
+	serveMsgStr, _ := json.Marshal(jsonStrServeMsg)
+	
+	for _, con := range rooms[roomIdInt] {
+		con.Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
+	}
+}
+
 // 客户端连接详情
 type wsClients struct {
 	Conn *websocket.Conn `json:"conn"`
