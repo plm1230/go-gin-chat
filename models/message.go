@@ -9,14 +9,16 @@ import (
 
 type Message struct {
 	gorm.Model
-	ID        uint
-	UserId    int
-	ToUserId  int
-	RoomId    int
-	Content   string
-	ImageUrl  string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID         uint
+	UserId     int
+	ToUserId   int
+	RoomId     int
+	Content    string
+	ImageUrl   string
+	IsDeleted  bool
+	DeletedAt  *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 func SaveContent(value interface{}) Message {
@@ -47,6 +49,7 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 		Joins("INNER Join users on users.id = messages.user_id").
 		Where("messages.room_id = " + roomId).
 		Where("messages.to_user_id = 0").
+		Where("messages.is_deleted = 0").
 		Order("messages.id desc").
 		Offset(offset).
 		Limit(100).
@@ -72,6 +75,7 @@ func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
 			" or " +
 			"(" + "messages.user_id = " + toUId + " and messages.to_user_id=" + uid + ")" +
 			")").
+		Where("messages.is_deleted = 0").
 		Order("messages.id desc").
 		Offset(offset).
 		Limit(100).
@@ -84,4 +88,28 @@ func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
 	}
 
 	return results
+}
+
+func WithdrawMessage(msgId uint, userId int) bool {
+	var message Message
+	ChatDB.Where("id = ? AND user_id = ? AND is_deleted = 0", msgId, userId).First(&message)
+	if message.ID == 0 {
+		return false
+	}
+
+	now := time.Now()
+	if now.Sub(message.CreatedAt).Minutes() > 2 {
+		return false
+	}
+
+	message.IsDeleted = true
+	message.DeletedAt = &now
+	ChatDB.Save(&message)
+	return true
+}
+
+func GetMessageByID(msgId uint) (Message, error) {
+	var message Message
+	err := ChatDB.Where("id = ?", msgId).First(&message).Error
+	return message, err
 }

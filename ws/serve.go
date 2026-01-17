@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"go-gin-chat/models"
+	"go-gin-chat/services/message_service"
 	"log"
 	"net/http"
 	"strconv"
@@ -69,7 +70,8 @@ const msgTypeOnline = 1        // 上线
 const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
-const msgTypePrivateChat = 5  // 私聊
+const msgTypePrivateChat = 5   // 私聊
+const msgTypeWithdraw = 6      // 撤回消息
 
 const roomCount = 6 // 房间总数
 
@@ -126,10 +128,14 @@ func mainProcess(c *websocket.Conn) {
 		}
 
 		if clientMsg.Status == msgTypeSend { // 消息发送
-			serveMsgStr = formatServeMsgStr(msgTypeSend)
-		}
+				serveMsgStr = formatServeMsgStr(msgTypeSend)
+			}
 
-		if clientMsg.Status == msgTypeGetOnlineUser {
+			if clientMsg.Status == msgTypeWithdraw { // 撤回消息
+				serveMsgStr = formatWithdrawMsg()
+			}
+
+			if clientMsg.Status == msgTypeGetOnlineUser {
 			serveMsgStr = formatServeMsgStr(msgTypeGetOnlineUser)
 			c.WriteMessage(websocket.TextMessage, serveMsgStr)
 			continue
@@ -138,6 +144,18 @@ func mainProcess(c *websocket.Conn) {
 		//log.Println("serveMsgStr", string(serveMsgStr))
 		if clientMsg.Status == msgTypeSend || clientMsg.Status == msgTypeOnline {
 			notify(c, string(serveMsgStr))
+		}
+
+		if clientMsg.Status == msgTypeWithdraw {
+		notify(c, string(serveMsgStr))
+		c.WriteMessage(websocket.TextMessage, serveMsgStr)
+	}
+
+		if clientMsg.Status == msgTypePrivateChat {
+			toC := findToUserCoonClient()
+			if toC != nil {
+				toC.(wsClients).Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
+			}
 		}
 	}
 }
@@ -246,9 +264,10 @@ func formatServeMsgStr(status int) []byte {
 		stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
 		intUid, _ := strconv.Atoi(stringUid)
 
+		var savedMsg models.Message
 		if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
 			// 存在图片
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data["content"],
@@ -256,7 +275,7 @@ func formatServeMsgStr(status int) []byte {
 				"image_url":  clientMsg.Data.(map[string]interface{})["image_url"].(string),
 			})
 		} else {
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"room_id":    data["room_id"],
@@ -264,6 +283,8 @@ func formatServeMsgStr(status int) []byte {
 			})
 		}
 
+		data["id"] = savedMsg.ID
+		data["created_at"] = savedMsg.CreatedAt.Format("2006-01-02 15:04:05")
 	}
 
 	if status == msgTypeGetOnlineUser {
@@ -285,6 +306,35 @@ func getRoomId() (string, int) {
 
 	roomIdInt, _ := strconv.Atoi(roomId)
 	return roomId, roomIdInt
+}
+
+func formatWithdrawMsg() []byte {
+	roomId, _ := getRoomId()
+
+	msgIdStr := clientMsg.Data.(map[string]interface{})["msg_id"].(string)
+	msgId, _ := strconv.Atoi(msgIdStr)
+
+	uidStr := clientMsg.Data.(map[string]interface{})["uid"].(string)
+	uid, _ := strconv.Atoi(uidStr)
+
+	success := message_service.WithdrawMessage(uint(msgId), uid)
+
+	data := map[string]interface{}{
+		"username": clientMsg.Data.(map[string]interface{})["username"].(string),
+		"uid":      uid,
+		"room_id":  roomId,
+		"msg_id":   msgId,
+		"success":  success,
+		"time":     time.Now().UnixNano() / 1e6,
+	}
+
+	jsonStrServeMsg := msg{
+		Status: msgTypeWithdraw,
+		Data:   data,
+	}
+	serveMsgStr, _ := json.Marshal(jsonStrServeMsg)
+
+	return serveMsgStr
 }
 
 // 获取在线用户列表
