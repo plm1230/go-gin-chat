@@ -128,3 +128,79 @@ func Pagination(c *gin.Context) {
 		},
 	})
 }
+
+func RecallMessage(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	if len(userInfo) == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"code": 401,
+			"msg":  "未登录",
+		})
+		return
+	}
+
+	userId := int(userInfo["uid"].(uint))
+
+	messageIdStr := c.PostForm("message_id")
+	messageId, err := strconv.Atoi(messageIdStr)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 400,
+			"msg":  "消息ID格式错误",
+		})
+		return
+	}
+
+	err = message_service.RecallMessage(messageId, userId)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 400,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"msg":  "撤回成功",
+	})
+}
+
+func RecallMessageWS(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	if len(userInfo) == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"code": 401,
+			"msg":  "未登录",
+		})
+		return
+	}
+
+	userId := int(userInfo["uid"].(uint))
+	roomId := c.PostForm("room_id")
+	messageIdStr := c.PostForm("message_id")
+	messageId, err := strconv.Atoi(messageIdStr)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 400,
+			"msg":  "消息ID格式错误",
+		})
+		return
+	}
+
+	err = message_service.RecallMessage(messageId, userId)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code": 400,
+			"msg":  err.Error(),
+		})
+		return
+	}
+
+	primary.NotifyRecall(roomId, messageId)
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"msg":  "撤回成功",
+	})
+}

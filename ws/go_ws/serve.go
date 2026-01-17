@@ -43,6 +43,7 @@ type msgData struct {
 	Count    int           `json:"count"`
 	List     []interface{} `json:"list"`
 	Time     int64         `json:"time"`
+	MessageId int          `json:"message_id"`
 }
 
 // client & serve 的消息体
@@ -89,6 +90,7 @@ const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
 const msgTypePrivateChat = 5   // 私聊
+const msgTypeRecall = 6        // 消息撤回
 
 const roomCount = 6 // 房间总数
 
@@ -107,6 +109,10 @@ func (goServe *GoServe) GetOnlineUserCount() int {
 
 func (goServe *GoServe) GetOnlineRoomUserCount(roomId int) int {
 	return GetOnlineRoomUserCount(roomId)
+}
+
+func (goServe *GoServe) NotifyRecall(roomId string, messageId int) {
+	NotifyRecall(roomId, messageId)
 }
 
 func Run(gin *gin.Context) {
@@ -275,6 +281,8 @@ func write(done <-chan struct{}) {
 					toC.(wsClients).Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
 				}
 				<-chNotify
+			case msgTypeRecall:
+				notify(cl.Conn, string(serveMsgStr))
 			}
 		case o := <-offline:
 			disconnect(o)
@@ -454,9 +462,10 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 		// 保存消息
 		intUid, _ := strconv.Atoi(uid)
 
+		var savedMessage models.Message
 		if imageUrl != "" {
 			// 存在图片
-			models.SaveContent(map[string]interface{}{
+			savedMessage = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
@@ -464,13 +473,15 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 				"image_url":  imageUrl,
 			})
 		} else {
-			models.SaveContent(map[string]interface{}{
+			savedMessage = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
 				"room_id":    data.RoomId,
 			})
 		}
+
+		data.MessageId = int(savedMessage.ID)
 
 	}
 
@@ -512,4 +523,26 @@ func GetOnlineUserCount() int {
 
 func GetOnlineRoomUserCount(roomId int) int {
 	return len(rooms[roomId])
+}
+
+func NotifyRecall(roomId string, messageId int) {
+	roomIdInt, _ := strconv.Atoi(roomId)
+	
+	data := msgData{
+		MessageId: messageId,
+		RoomId:    roomId,
+		Time:      time.Now().UnixNano() / 1e6,
+	}
+
+	jsonStrServeMsg := msg{
+		Status: msgTypeRecall,
+		Data:   data,
+	}
+	
+	serveMsgStr, _ := json.Marshal(jsonStrServeMsg)
+	
+	assignRoom := rooms[roomIdInt]
+	for _, con := range assignRoom {
+		con.(wsClients).Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
+	}
 }

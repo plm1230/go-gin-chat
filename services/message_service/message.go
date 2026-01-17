@@ -9,3 +9,7 @@ func GetLimitMsg(roomId string, offset int) []map[string]interface{} {
 func GetLimitPrivateMsg(uid, toUId string , offset int) []map[string]interface{} {
 	return models.GetLimitPrivateMsg(uid, toUId,offset)
 }
+
+func RecallMessage(messageId int, userId int) error {
+	return models.RecallMessage(messageId, userId)
+}

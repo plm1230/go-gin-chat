@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"gorm.io/gorm"
 	"sort"
 	"strconv"
@@ -15,6 +16,7 @@ type Message struct {
 	RoomId    int
 	Content   string
 	ImageUrl  string
+	IsRecall  bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -84,4 +86,22 @@ func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
 	}
 
 	return results
+}
+
+func RecallMessage(messageId int, userId int) error {
+	var message Message
+	err := ChatDB.Where("id = ? AND user_id = ?", messageId, userId).First(&message).Error
+	if err != nil {
+		return err
+	}
+
+	timeDiff := time.Since(message.CreatedAt).Minutes()
+	if timeDiff > 2 {
+		return errors.New("消息已超过2分钟，无法撤回")
+	}
+
+	message.IsRecall = true
+	message.Content = "该消息已被撤回"
+	message.ImageUrl = ""
+	return ChatDB.Save(&message).Error
 }

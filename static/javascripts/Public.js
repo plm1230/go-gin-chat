@@ -118,6 +118,22 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 							'</i><div class="aaa">' +
 							received_msg.data.content +
 							'</div></li>');
+					} else if (received_msg.data.uid == userInfo.uid && !isPrivateChat()) {
+						// 显示自己的消息并添加撤回按钮
+						let recallBtn = '';
+						if (received_msg.data.message_id > 0) {
+							recallBtn = '<span class="recall-btn" onclick="recallMessage(' + received_msg.data.message_id + ')" style="cursor: pointer; color: #999; font-size: 12px; margin-left: 10px;">撤回</span>';
+						}
+						chat_info.html(chat_info.html() +
+							'<li class="right" data-message-id="' + received_msg.data.message_id + '"><img src="/static/images/user/' +
+							received_msg.data.avatar_id +
+							'.png" alt=""><b>' +
+							received_msg.data.username +
+							'</b><i>' +
+							time +
+							'</i><div class="">' +
+							received_msg.data.content + recallBtn +
+							'</div></li>');
 					}
 					break;
 				case -1:
@@ -161,6 +177,10 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					{
 						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
 					}
+					break;
+				case 6:
+					// 消息撤回
+					handleRecallMessage(received_msg.data.message_id);
 					break;
 				default:
 			}
@@ -332,8 +352,6 @@ $(document).ready(function(){
 				status = 5
 			}
 
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
-
 			let send_data = JSON.stringify({
 				"status": status,
 				"data": {
@@ -358,7 +376,11 @@ $(document).ready(function(){
 			event.target.value=''
 
 			layer.close(window.layerIndex);
-		}).fail(function(res) {});
+		}).fail(function(res) {
+
+
+
+	});
 
 
 
@@ -385,9 +407,6 @@ $(document).ready(function(){
 				to_uid = getQueryVariable("uid")
 				status = 5
 			}
-
-
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
 
 			let send_data = JSON.stringify({
 				"status": status,
@@ -492,14 +511,7 @@ $(document).ready(function(){
 	$('.imgFileico').click(function(event) {
 		$('.imgFileBtn').click();
 	});
-	function sends_message (userName, userPortrait, message) {
-		if(message!='') {
 
-			let myDate = new Date();
-			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
-		}
-	}
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
 			$('#subxx').click();
@@ -518,6 +530,54 @@ $(document).ready(function(){
 	setTimeout(replaceImg, 1500);
 
 });
+
+function sends_message (userName, userPortrait, message, messageId) {
+	if(message!='') {
+
+		let myDate = new Date();
+		let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
+		let recallBtn = '';
+		if (messageId > 0) {
+			recallBtn = '<span class="recall-btn" onclick="recallMessage(' + messageId + ')" style="cursor: pointer; color: #999; font-size: 12px; margin-left: 10px;">撤回</span>';
+		}
+		$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right" data-message-id="' + messageId + '"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message + recallBtn +'</div></li>');
+	}
+}
+
+function handleRecallMessage(messageId) {
+	// 查找并更新对应的消息
+	$('.chat_info li').each(function() {
+		var $li = $(this);
+		if ($li.attr('data-message-id') == messageId) {
+			$li.find('div').html('该消息已被撤回');
+			$li.find('.recall-btn').remove();
+		}
+	});
+}
+
+function recallMessage(messageId) {
+	var formData = new FormData();
+	formData.append('message_id', messageId);
+	formData.append('room_id', $('.room').attr('data-room_id'));
+
+	$.ajax({
+		url: '/recall-message-ws',
+		type: 'POST',
+		data: formData,
+		processData: false,
+		contentType: false,
+		success: function(res) {
+			if (res.code === 0) {
+				layer.msg('撤回成功');
+			} else {
+				layer.msg(res.msg);
+			}
+		},
+		error: function() {
+			layer.msg('撤回失败，请重试');
+		}
+	});
+}
 
 function getQueryVariable(variable)
 {
