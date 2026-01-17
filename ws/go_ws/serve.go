@@ -33,16 +33,18 @@ type wsClients struct {
 }
 
 type msgData struct {
-	Uid      string        `json:"uid"`
-	Username string        `json:"username"`
-	AvatarId string        `json:"avatar_id"`
-	ToUid    string        `json:"to_uid"`
-	Content  string        `json:"content"`
-	ImageUrl string        `json:"image_url"`
-	RoomId   string        `json:"room_id"`
-	Count    int           `json:"count"`
-	List     []interface{} `json:"list"`
-	Time     int64         `json:"time"`
+	Uid        string        `json:"uid"`
+	Username   string        `json:"username"`
+	AvatarId   string        `json:"avatar_id"`
+	ToUid      string        `json:"to_uid"`
+	Content    string        `json:"content"`
+	ImageUrl   string        `json:"image_url"`
+	RoomId     string        `json:"room_id"`
+	Count      int           `json:"count"`
+	List       []interface{} `json:"list"`
+	Time       int64         `json:"time"`
+	MessageId  int           `json:"message_id"`
+	RevokeTime int64         `json:"revoke_time"`
 }
 
 // client & serve 的消息体
@@ -89,6 +91,7 @@ const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
 const msgTypePrivateChat = 5   // 私聊
+const msgTypeRevoke = 6        // 消息撤回
 
 const roomCount = 6 // 房间总数
 
@@ -275,6 +278,8 @@ func write(done <-chan struct{}) {
 					toC.(wsClients).Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
 				}
 				<-chNotify
+			case msgTypeRevoke:
+				notify(cl.Conn, string(serveMsgStr))
 			}
 		case o := <-offline:
 			disconnect(o)
@@ -427,6 +432,7 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 	content := clientMsg.Data.Content
 	toUidStr := clientMsg.Data.ToUid
 	imageUrl := clientMsg.Data.ImageUrl
+	messageId := clientMsg.Data.MessageId
 	clientMsgLock.Unlock()
 
 	roomIdInt, _ := strconv.Atoi(roomId)
@@ -441,37 +447,53 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 	}
 
 	if status == msgTypeSend || status == msgTypePrivateChat {
-		data.AvatarId = avatarId
+			data.AvatarId = avatarId
+			data.Content = content
+			if helper.MbStrLen(content) > 800 {
+				// 直接截断
+				data.Content = string([]rune(content)[:800])
+			}
 
-		data.Content = content
-		if helper.MbStrLen(content) > 800 {
-			// 直接截断
-			data.Content = string([]rune(content)[:800])
+			toUid, _ := strconv.Atoi(toUidStr)
+
+			// 保存消息
+			intUid, _ := strconv.Atoi(uid)
+
+			var savedMsg models.Message
+			if imageUrl != "" {
+				// 存在图片
+				savedMsg = models.SaveContent(map[string]interface{}{
+					"user_id":    intUid,
+					"to_user_id": toUid,
+					"content":    data.Content,
+					"room_id":    data.RoomId,
+					"image_url":  imageUrl,
+				})
+			} else {
+				savedMsg = models.SaveContent(map[string]interface{}{
+					"user_id":    intUid,
+					"to_user_id": toUid,
+					"content":    data.Content,
+					"room_id":    data.RoomId,
+				})
+			}
+
+			// 设置消息ID和撤回时间
+			data.MessageId = int(savedMsg.ID)
+			data.RevokeTime = time.Now().Add(2 * time.Minute).Unix() * 1000
 		}
 
-		toUid, _ := strconv.Atoi(toUidStr)
-
-		// 保存消息
+		// 处理消息撤回
+	if status == msgTypeRevoke {
 		intUid, _ := strconv.Atoi(uid)
-
-		if imageUrl != "" {
-			// 存在图片
-			models.SaveContent(map[string]interface{}{
-				"user_id":    intUid,
-				"to_user_id": toUid,
-				"content":    data.Content,
-				"room_id":    data.RoomId,
-				"image_url":  imageUrl,
-			})
+		
+		// 调用模型层的撤回方法
+		success := models.RevokeMessage(messageId, intUid)
+		if success {
+			data.MessageId = messageId
 		} else {
-			models.SaveContent(map[string]interface{}{
-				"user_id":    intUid,
-				"to_user_id": toUid,
-				"content":    data.Content,
-				"room_id":    data.RoomId,
-			})
+			data.MessageId = -1 // 表示撤回失败
 		}
-
 	}
 
 	if status == msgTypeGetOnlineUser {
