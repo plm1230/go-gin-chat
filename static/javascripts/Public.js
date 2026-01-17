@@ -106,20 +106,36 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
-					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
-							received_msg.data.avatar_id +
-							'.png" alt=""><b>' +
-							received_msg.data.username +
-							'</b><i>' +
-							time +
-							'</i><div class="aaa">' +
-							received_msg.data.content +
-							'</div></li>');
-					}
-					break;
+			if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+			{
+				chat_info.html(chat_info.html() +
+					'<li class="left" data-msg-id="' + received_msg.data.message_id + '" data-uid="' + received_msg.data.uid + '" data-revoke-time="' + received_msg.data.revoke_time + '"><img src="/static/images/user/' +
+					received_msg.data.avatar_id +
+					'.png" alt=""><b>' +
+					received_msg.data.username +
+					'</b><i>' +
+					time +
+					'</i><div class="aaa">' +
+					received_msg.data.content +
+					'</div></li>');
+			}
+			// 处理自己发送的消息，添加撤回按钮
+			if ( received_msg.data.uid == userInfo.uid && !isPrivateChat())
+			{
+				let revokeBtn = '<button class="revoke-btn" style="margin-left: 10px; padding: 2px 8px; font-size: 12px; cursor: pointer;" data-msg-id="' + received_msg.data.message_id + '" data-revoke-time="' + received_msg.data.revoke_time + '">撤回</button>';
+				chat_info.html(chat_info.html() +
+					'<li class="right" data-msg-id="' + received_msg.data.message_id + '" data-uid="' + received_msg.data.uid + '" data-revoke-time="' + received_msg.data.revoke_time + '"><img src="/static/images/user/' +
+					received_msg.data.avatar_id +
+					'.png" alt=""><b>' +
+					received_msg.data.username +
+					'</b>' + revokeBtn + '<i>' +
+					time +
+					'</i><div class="">' +
+					received_msg.data.content +
+					'</div></li>');
+				setRevokeButtonTimer();
+			}
+			break;
 				case -1:
 					ws.close() // 主动close掉
 					isServeClose = 1
@@ -156,15 +172,26 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					//console.log("在线用户",received_msg);
 					break;
 				case 5:
-					// 私聊通知
-					if (!isPrivateChat())
-					{
-						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
-					}
-					break;
-				default:
+			// 私聊通知
+			if (!isPrivateChat())
+			{
+				layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
 			}
-			// console.log("数据已接收...", received_msg);
+			break;
+		case 6:
+			// 消息撤回结果
+			if (received_msg.data.message_id > 0) {
+				// 撤回成功，更新前端显示
+				$('.main .chat_info li[data-msg-id="' + received_msg.data.message_id + '"]').find('div').html('<span style="color: #999;">[消息已撤回]</span>');
+				$('.main .chat_info li[data-msg-id="' + received_msg.data.message_id + '"]').find('.revoke-btn').remove();
+			} else {
+				// 撤回失败
+				layer.msg('撤回失败，消息可能不存在或已超过2分钟');
+			}
+			break;
+		default:
+		}
+		// console.log("数据已接收...", received_msg);
 
             if ( !(received_msg.data === "heartbeat ok") ){
                 // 滚动条滚到最下面
@@ -332,7 +359,7 @@ $(document).ready(function(){
 				status = 5
 			}
 
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
+			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str, 0, new Date().getTime() + 2*60*1000, $('.room').attr('data-uid')); // sends_message(昵称,头像id,聊天内容, 消息ID, 撤回截止时间, 用户ID);
 
 			let send_data = JSON.stringify({
 				"status": status,
@@ -385,9 +412,6 @@ $(document).ready(function(){
 				to_uid = getQueryVariable("uid")
 				status = 5
 			}
-
-
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
 
 			let send_data = JSON.stringify({
 				"status": status,
@@ -492,14 +516,65 @@ $(document).ready(function(){
 	$('.imgFileico').click(function(event) {
 		$('.imgFileBtn').click();
 	});
-	function sends_message (userName, userPortrait, message) {
-		if(message!='') {
+	function sends_message (userName, userPortrait, message, msgId, revokeTime, uid) {
+if(message!='') {
 
-			let myDate = new Date();
-			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
-		}
+	let myDate = new Date();
+	let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
+	let revokeBtn = '';
+	if (uid == userInfo.uid) {
+		revokeBtn = '<button class="revoke-btn" style="margin-left: 10px; padding: 2px 8px; font-size: 12px; cursor: pointer;" data-msg-id="' + msgId + '" data-revoke-time="' + revokeTime + '">撤回</button>';
 	}
+	$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right" data-msg-id="' + msgId + '" data-uid="' + uid + '" data-revoke-time="' + revokeTime + '"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b>' + revokeBtn + '<i>'+ time +'</i><div class="">' + message  +'</div></li>');
+	
+	// 更新撤回按钮状态
+	setRevokeButtonTimer();
+}
+}
+
+// 处理撤回按钮的点击事件
+$(document).on('click', '.revoke-btn', function() {
+	let msgId = $(this).data('msg-id');
+	let revokeTime = $(this).data('revoke-time');
+	let currentTime = new Date().getTime();
+	
+	// 前端验证是否在2分钟内
+	if (currentTime > revokeTime) {
+		layer.msg('消息已超过2分钟，无法撤回');
+		return;
+	}
+	
+	// 发送撤回请求到后端
+	let send_data = JSON.stringify({
+		"status": 6,
+		"data": {
+			"uid": $('.room').attr('data-uid').toString(),
+			"message_id": msgId
+		}
+	});
+	
+	ws.send(send_data);
+});
+
+
+
+// 设置撤回按钮的计时器，超时后禁用
+function setRevokeButtonTimer() {
+	$('.revoke-btn').each(function() {
+		let revokeTime = $(this).data('revoke-time');
+		let currentTime = new Date().getTime();
+		let remainingTime = revokeTime - currentTime;
+		
+		if (remainingTime <= 0) {
+			$(this).prop('disabled', true).css('opacity', '0.5').text('已超时');
+		} else {
+			// 设置定时器，超时后禁用按钮
+			setTimeout(() => {
+				$(this).prop('disabled', true).css('opacity', '0.5').text('已超时');
+			}, remainingTime);
+		}
+	});
+}
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
 			$('#subxx').click();

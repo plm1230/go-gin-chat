@@ -15,6 +15,7 @@ type Message struct {
 	RoomId    int
 	Content   string
 	ImageUrl  string
+	IsRevoked bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -47,6 +48,7 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 		Joins("INNER Join users on users.id = messages.user_id").
 		Where("messages.room_id = " + roomId).
 		Where("messages.to_user_id = 0").
+		Where("messages.is_revoked = ?", false).
 		Order("messages.id desc").
 		Offset(offset).
 		Limit(100).
@@ -61,6 +63,32 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 	return results
 }
 
+// RevokeMessage 撤回消息，2分钟内可以撤回
+func RevokeMessage(messageId int, userId int) bool {
+	var msg Message
+	ChatDB.Where("id = ? and user_id = ?", messageId, userId).First(&msg)
+	
+	if msg.ID == 0 {
+		return false
+	}
+	
+	// 检查是否在2分钟内
+	if time.Since(msg.CreatedAt) > 2*time.Minute {
+		return false
+	}
+	
+	msg.IsRevoked = true
+	ChatDB.Save(&msg)
+	return true
+}
+
+// GetMessageById 根据ID获取消息
+func GetMessageById(messageId int) Message {
+	var msg Message
+	ChatDB.Where("id = ?", messageId).First(&msg)
+	return msg
+}
+
 func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
 
 	var results []map[string]interface{}
@@ -71,7 +99,8 @@ func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
 			"(" + "messages.user_id = " + uid + " and messages.to_user_id=" + toUId + ")" +
 			" or " +
 			"(" + "messages.user_id = " + toUId + " and messages.to_user_id=" + uid + ")" +
-			")").
+		")").
+		Where("messages.is_revoked = ?", false).
 		Order("messages.id desc").
 		Offset(offset).
 		Limit(100).
