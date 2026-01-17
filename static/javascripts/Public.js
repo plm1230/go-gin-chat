@@ -109,7 +109,7 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
 					{
 						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
+							'<li class="left" data-msg-id="' + received_msg.data.id + '" data-msg-time="' + received_msg.data.created_at + '"><img src="/static/images/user/' +
 							received_msg.data.avatar_id +
 							'.png" alt=""><b>' +
 							received_msg.data.username +
@@ -118,6 +118,22 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 							'</i><div class="aaa">' +
 							received_msg.data.content +
 							'</div></li>');
+					} else {
+						$('li[data-msg-id^="temp_"]').last().attr('data-msg-id', received_msg.data.id).attr('data-msg-time', received_msg.data.created_at);
+					}
+					break;
+				case 6:
+					if (received_msg.data.success) {
+						$('li[data-msg-id="' + received_msg.data.msg_id + '"]').replaceWith(
+							'<li class="systeminfo"> <span>' +
+							"【" +
+							received_msg.data.username +
+							"】" +
+							" 撤回了一条消息" +
+							'</span></li>'
+						);
+					} else {
+						layer.msg('撤回失败，可能已超过2分钟');
 					}
 					break;
 				case -1:
@@ -273,6 +289,44 @@ $(document).ready(function(){
 
 
 // --------------------聊天室内页面----------------------------------------------------
+
+	// 撤回消息按钮点击事件
+	$(document).on('click', '.withdraw-btn', function(e) {
+		e.stopPropagation();
+		var $li = $(this).closest('li');
+		var msgId = $li.attr('data-msg-id');
+		var msgTime = $li.attr('data-msg-time');
+
+		var now = new Date();
+		var msgDate = new Date(msgTime.replace(/-/g, '/'));
+		var diff = Math.abs(now - msgDate);
+		var minutes = Math.floor(diff / (1000 * 60));
+
+		if (minutes > 2) {
+			layer.msg('消息已超过2分钟，无法撤回');
+			return;
+		}
+
+		var to_uid = "0";
+		var status = 6;
+		if (isPrivateChat()) {
+			to_uid = getQueryVariable("uid");
+		}
+
+		var send_data = JSON.stringify({
+			"status": status,
+			"data": {
+				"uid": $('.room').attr('data-uid').toString(),
+				"username": $('.room').attr('data-username'),
+				"avatar_id": $('.room').attr('data-avatar_id'),
+				"room_id": $('.room').attr('data-room_id'),
+				"msg_id": msgId,
+				"to_uid": to_uid
+			}
+		});
+
+		ws.send(send_data);
+	});
 
 	// 获取在线用户列表
 	$(document).on('click', '.a-user-list', function(e) {
@@ -493,13 +547,15 @@ $(document).ready(function(){
 		$('.imgFileBtn').click();
 	});
 	function sends_message (userName, userPortrait, message) {
-		if(message!='') {
+	if(message!='') {
 
-			let myDate = new Date();
-			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
-		}
+		let myDate = new Date();
+		let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
+		let msgId = 'temp_' + Date.now();
+		let msgTime = myDate.toISOString().slice(0, 10) + ' ' + myDate.toTimeString().slice(0, 8);
+		$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right" data-msg-id="' + msgId + '" data-msg-time="' + msgTime + '"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div><span class="withdraw-btn" style="cursor:pointer;color:#999;font-size:12px;margin-left:10px;">撤回</span></li>');
 	}
+}
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
 			$('#subxx').click();

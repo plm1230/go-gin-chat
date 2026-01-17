@@ -65,7 +65,7 @@
 
                     {{if eq $uid .user_id}}
 
-                        <li class="right">
+                        <li class="right" data-msg-id="{{ .id }}" data-msg-time="{{ .created_at }}">
                             <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
                             <b>{{ .username }}</b>
                             <i>{{ .created_at }}</i>
@@ -76,6 +76,7 @@
                                 {{else}}
                             <div><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/></div>
                                 {{end}}
+                            <span class="withdraw-btn" style="cursor:pointer;color:#999;font-size:12px;margin-left:10px;">撤回</span>
                         </li>
 
                     {{else}}
