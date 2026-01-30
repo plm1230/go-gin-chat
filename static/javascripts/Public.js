@@ -106,20 +106,25 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
-					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
-							received_msg.data.avatar_id +
-							'.png" alt=""><b>' +
-							received_msg.data.username +
-							'</b><i>' +
-							time +
-							'</i><div class="aaa">' +
-							received_msg.data.content +
-							'</div></li>');
-					}
-					break;
+				if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+				{
+					let msgIdAttr = received_msg.data.msg_id ? 'data-msg-id="' + received_msg.data.msg_id + '"' : '';
+					chat_info.html(chat_info.html() +
+						'<li class="left" ' + msgIdAttr + '><img src="/static/images/user/' +
+						received_msg.data.avatar_id +
+						'.png" alt=""><b>' +
+						received_msg.data.username +
+						'</b><i>' +
+						time +
+						'</i><div class="aaa">' +
+						received_msg.data.content +
+						'</div></li>');
+				}
+				if ( received_msg.data.uid == userInfo.uid && !isPrivateChat())
+				{
+					updateSelfMessage(received_msg.data.msg_id, received_msg.data.content);
+				}
+				break;
 				case -1:
 					ws.close() // 主动close掉
 					isServeClose = 1
@@ -161,6 +166,18 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					{
 						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
 					}
+					break;
+				case 6:
+					// 消息撤回
+					let msgId = received_msg.data.msg_id;
+					$('li[data-msg-id="' + msgId + '"]').each(function() {
+						$(this).find('.aaa').html('<span class="withdrawn-msg">消息已撤回</span>');
+						$(this).find('.withdraw-btn').remove();
+					});
+					break;
+				case -2:
+					// 撤回失败
+					layer.msg(received_msg.data.content);
 					break;
 				default:
 			}
@@ -332,7 +349,8 @@ $(document).ready(function(){
 				status = 5
 			}
 
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
+			let tempId = 'temp_' + Date.now();
+			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str, tempId);
 
 			let send_data = JSON.stringify({
 				"status": status,
@@ -386,8 +404,8 @@ $(document).ready(function(){
 				status = 5
 			}
 
-
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
+			let tempId = 'temp_' + Date.now();
+			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str, tempId);
 
 			let send_data = JSON.stringify({
 				"status": status,
@@ -492,13 +510,27 @@ $(document).ready(function(){
 	$('.imgFileico').click(function(event) {
 		$('.imgFileBtn').click();
 	});
-	function sends_message (userName, userPortrait, message) {
+	function sends_message (userName, userPortrait, message, tempId) {
 		if(message!='') {
 
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			let tempIdAttr = tempId ? 'data-temp-id="' + tempId + '"' : '';
+			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right" ' + tempIdAttr + '><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message +'</div></li>');
 		}
+	}
+
+	function updateSelfMessage(msgId, content) {
+		$('li[data-temp-id]').each(function() {
+			let $li = $(this);
+			if ($li.find('.aaa').text() === content || $li.find('div').text() === content) {
+				$li.attr('data-msg-id', msgId);
+				$li.removeAttr('data-temp-id');
+				let withdrawBtn = '<button class="withdraw-btn" data-msg-id="' + msgId + '">撤回</button>';
+				$li.find('div').append(withdrawBtn);
+				return false;
+			}
+		});
 	}
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
@@ -540,5 +572,24 @@ function toLow() {
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
 }
+
+function withdrawMessage(msgId) {
+	let send_data = JSON.stringify({
+		"status": 6,
+		"data": {
+			"uid": $('.room').attr('data-uid').toString(),
+			"username": $('.room').attr('data-username'),
+			"avatar_id": $('.room').attr('data-avatar_id'),
+			"room_id": $('.room').attr('data-room_id'),
+			"msg_id": msgId,
+		}
+	});
+	ws.send(send_data);
+}
+
+$(document).on('click', '.withdraw-btn', function(e) {
+	let msgId = $(this).data('msg-id');
+	withdrawMessage(msgId);
+});
 
 

@@ -43,6 +43,7 @@ type msgData struct {
 	Count    int           `json:"count"`
 	List     []interface{} `json:"list"`
 	Time     int64         `json:"time"`
+	MsgId    uint          `json:"msg_id"`
 }
 
 // client & serve 的消息体
@@ -89,7 +90,7 @@ const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
 const msgTypePrivateChat = 5   // 私聊
-
+const msgTypeWithdraw = 6      // 消息撤回
 const roomCount = 6 // 房间总数
 
 type GoServe struct {
@@ -237,8 +238,15 @@ func read(c *websocket.Conn, done chan<- struct{}) {
 				}
 			}
 
-			_, serveMsg := formatServeMsgStr(status, c)
-			sMsg <- serveMsg
+			if status == msgTypeWithdraw {
+				serveMsg := handleWithdrawRequest(c)
+				if serveMsg.Status != 0 {
+					sMsg <- serveMsg
+				}
+			} else {
+				_, serveMsg := formatServeMsgStr(status, c)
+				sMsg <- serveMsg
+			}
 		}
 	}
 }
@@ -274,6 +282,10 @@ func write(done <-chan struct{}) {
 				if toC != nil {
 					toC.(wsClients).Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
 				}
+				<-chNotify
+			case msgTypeWithdraw:
+				chNotify <- 1
+				handleWithdrawMessage(cl, string(serveMsgStr))
 				<-chNotify
 			}
 		case o := <-offline:
@@ -454,9 +466,10 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 		// 保存消息
 		intUid, _ := strconv.Atoi(uid)
 
+		var savedMsg models.Message
 		if imageUrl != "" {
 			// 存在图片
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
@@ -464,14 +477,14 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 				"image_url":  imageUrl,
 			})
 		} else {
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
 				"room_id":    data.RoomId,
 			})
 		}
-
+		data.MsgId = savedMsg.ID
 	}
 
 	if status == msgTypeGetOnlineUser {
@@ -512,4 +525,56 @@ func GetOnlineUserCount() int {
 
 func GetOnlineRoomUserCount(roomId int) int {
 	return len(rooms[roomId])
+}
+
+func handleWithdrawMessage(cl msg, serveMsgStr string) {
+	roomIdInt, _ := strconv.Atoi(cl.Data.RoomId)
+	assignRoom := rooms[roomIdInt]
+	for _, con := range assignRoom {
+		con.(wsClients).Conn.WriteMessage(websocket.TextMessage, []byte(serveMsgStr))
+	}
+}
+
+func handleWithdrawRequest(conn *websocket.Conn) msg {
+	clientMsgLock.Lock()
+	uidStr := clientMsg.Data.Uid
+	msgId := clientMsg.Data.MsgId
+	roomId := clientMsg.Data.RoomId
+	clientMsgLock.Unlock()
+
+	uid, _ := strconv.Atoi(uidStr)
+	result := models.WithdrawMessage(msgId, uid)
+
+	if result.Success {
+		data := msgData{
+			Uid:    uidStr,
+			RoomId: roomId,
+			MsgId:  msgId,
+			Time:   time.Now().UnixNano() / 1e6,
+		}
+
+		return msg{
+			Status: msgTypeWithdraw,
+			Data:   data,
+			Conn:   conn,
+		}
+	} else {
+		data := msgData{
+			Uid:      uidStr,
+			RoomId:   roomId,
+			MsgId:    msgId,
+			Content:  result.Message,
+			Time:     time.Now().UnixNano() / 1e6,
+		}
+
+		resp := msg{
+			Status: -2,
+			Data:   data,
+			Conn:   conn,
+		}
+		respStr, _ := json.Marshal(resp)
+		conn.WriteMessage(websocket.TextMessage, respStr)
+
+		return msg{}
+	}
 }

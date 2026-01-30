@@ -9,14 +9,15 @@ import (
 
 type Message struct {
 	gorm.Model
-	ID        uint
-	UserId    int
-	ToUserId  int
-	RoomId    int
-	Content   string
-	ImageUrl  string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID          uint
+	UserId      int
+	ToUserId    int
+	RoomId      int
+	Content     string
+	ImageUrl    string
+	IsWithdrawn bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 func SaveContent(value interface{}) Message {
@@ -59,6 +60,48 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 	}
 
 	return results
+}
+
+type WithdrawResult struct {
+	Success bool
+	Message string
+	MsgId   uint
+	RoomId  int
+	ToUid   int
+}
+
+func WithdrawMessage(msgId uint, userId int) WithdrawResult {
+	var m Message
+	result := ChatDB.First(&m, msgId)
+	if result.Error != nil {
+		return WithdrawResult{Success: false, Message: "消息不存在"}
+	}
+
+	if m.UserId != userId {
+		return WithdrawResult{Success: false, Message: "只能撤回自己的消息"}
+	}
+
+	if m.IsWithdrawn {
+		return WithdrawResult{Success: false, Message: "消息已被撤回"}
+	}
+
+	now := time.Now()
+	timeDiff := now.Sub(m.CreatedAt).Minutes()
+	if timeDiff > 2 {
+		return WithdrawResult{Success: false, Message: "消息发送超过2分钟，无法撤回"}
+	}
+
+	m.IsWithdrawn = true
+	m.UpdatedAt = now
+	ChatDB.Save(&m)
+
+	return WithdrawResult{
+		Success: true,
+		Message: "消息已撤回",
+		MsgId:   m.ID,
+		RoomId:  m.RoomId,
+		ToUid:   m.ToUserId,
+	}
 }
 
 func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {

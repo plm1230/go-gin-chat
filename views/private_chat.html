@@ -34,30 +34,46 @@
 
                     {{if eq $uid .user_id}}
 
-                        <li class="right">
+                        <li class="right" data-msg-id="{{ .id }}">
                             <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
                             <b>{{ .username }}</b>
                             <i>{{ .created_at }}</i>
 
                             {{ if eq .image_url $nullSrl }}
 
-                            <div>{{ .content }}</div>
+                                {{if .is_withdrawn}}
+                                <div><span class="withdrawn-msg">消息已撤回</span></div>
                                 {{else}}
-                            <div><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/></div>
+                                <div>{{ .content }}<button class="withdraw-btn" data-msg-id="{{ .id }}" data-msg-time="{{ .created_at_timestamp }}">撤回</button></div>
+                                {{end}}
+                                {{else}}
+                                {{if .is_withdrawn}}
+                                <div><span class="withdrawn-msg">消息已撤回</span></div>
+                                {{else}}
+                                <div><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/><button class="withdraw-btn" data-msg-id="{{ .id }}" data-msg-time="{{ .created_at_timestamp }}">撤回</button></div>
+                                {{end}}
                                 {{end}}
                         </li>
 
                     {{else}}
 
-                        <li class="left">
+                        <li class="left" data-msg-id="{{ .id }}">
                             <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
                             <b>{{ .username }}</b>
                             <i>{{ .created_at }}</i>
                             {{ if eq .image_url $nullSrl }}
 
-                                <div>{{ .content }}</div>
+                                {{if .is_withdrawn}}
+                                <div class="aaa"><span class="withdrawn-msg">消息已撤回</span></div>
+                                {{else}}
+                                <div class="aaa">{{ .content }}</div>
+                                {{end}}
                             {{else}}
-                                <div><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/></div>
+                                {{if .is_withdrawn}}
+                                <div class="aaa"><span class="withdrawn-msg">消息已撤回</span></div>
+                                {{else}}
+                                <div class="aaa"><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/></div>
+                                {{end}}
                             {{end}}
                         </li>
 

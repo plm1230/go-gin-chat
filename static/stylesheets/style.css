@@ -391,4 +391,27 @@ ul{
 	color: #afa;
 }
 
+.withdraw-btn{
+	display: inline-block;
+	font-size: 12px;
+	padding: 2px 8px;
+	margin-left: 10px;
+	background-color: #1E90FF;
+	color: #fff;
+	border: none;
+	border-radius: 3px;
+	cursor: pointer;
+	vertical-align: middle;
+}
+
+.withdraw-btn:hover{
+	background-color: #4169E1;
+}
+
+.withdrawn-msg{
+	color: #999;
+	font-style: italic;
+	font-size: 12px;
+}
+
 
