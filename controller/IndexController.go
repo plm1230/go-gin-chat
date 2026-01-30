@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
@@ -35,13 +36,15 @@ func Logout(c *gin.Context) {
 
 func Home(c *gin.Context) {
 	userInfo := user_service.GetUserInfo(c)
+	userId := int(userInfo["uid"].(uint))
+	unreadMap := models.GetAllUnreadCount(userId)
 	rooms := []map[string]interface{}{
-		{"id": 1, "num": primary.OnlineRoomUserCount(1)},
-		{"id": 2, "num": primary.OnlineRoomUserCount(2)},
-		{"id": 3, "num": primary.OnlineRoomUserCount(3)},
-		{"id": 4, "num": primary.OnlineRoomUserCount(4)},
-		{"id": 5, "num": primary.OnlineRoomUserCount(5)},
-		{"id": 6, "num": primary.OnlineRoomUserCount(6)},
+		{"id": 1, "num": primary.OnlineRoomUserCount(1), "unread": unreadMap[1]},
+		{"id": 2, "num": primary.OnlineRoomUserCount(2), "unread": unreadMap[2]},
+		{"id": 3, "num": primary.OnlineRoomUserCount(3), "unread": unreadMap[3]},
+		{"id": 4, "num": primary.OnlineRoomUserCount(4), "unread": unreadMap[4]},
+		{"id": 5, "num": primary.OnlineRoomUserCount(5), "unread": unreadMap[5]},
+		{"id": 6, "num": primary.OnlineRoomUserCount(6), "unread": unreadMap[6]},
 	}
 
 	c.HTML(http.StatusOK, "index.html", gin.H{
@@ -61,6 +64,9 @@ func Room(c *gin.Context) {
 	}
 
 	userInfo := user_service.GetUserInfo(c)
+	userId := int(userInfo["uid"].(uint))
+	roomIdInt, _ := strconv.Atoi(roomId)
+	models.ClearUnreadCount(userId, roomIdInt)
 	msgList := message_service.GetLimitMsg(roomId, 0)
 
 	c.HTML(http.StatusOK, "room.html", gin.H{
@@ -126,5 +132,16 @@ func Pagination(c *gin.Context) {
 		"data": map[string]interface{}{
 			"list": msgList,
 		},
+	})
+}
+
+func GetUnreadCount(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	userId := int(userInfo["uid"].(uint))
+	unreadMap := models.GetAllUnreadCount(userId)
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": unreadMap,
 	})
 }

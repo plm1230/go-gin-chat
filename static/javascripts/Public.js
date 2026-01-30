@@ -29,6 +29,13 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 			alert('参数错误，请刷新页面重试');return false;
 		}
 
+		let isRoomPage = $('.main .chat_info').length > 0;
+		let isRoomListPage = $('.rooms').length > 0 && !isRoomPage;
+
+		if (isRoomListPage) {
+			userInfo.room_id = "1";
+		}
+
 		// 打开一个 web socket
 		// let ws = new WebSocket("ws://127.0.0.1:8322/ws");
 
@@ -45,13 +52,17 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 
 		ws.onopen = function () {
 			// layer.msg("websocket 连接已建立");
-			chat_info.html(chat_info.html() +
-				'<li class="systeminfo" > <span>' +
-				"✅ websocket 连接已建立 " +
-				'</span></li>');
+			if (isRoomPage) {
+				chat_info.html(chat_info.html() +
+					'<li class="systeminfo" > <span>' +
+					"✅ websocket 连接已建立 " +
+					'</span></li>');
+			}
 			ws.send(send_data);
 			//console.log("send_data 发送数据", send_data)
-			toLow();
+			if (isRoomPage) {
+				toLow();
+			}
 		};
 
 		// if ( toUserInfo )
@@ -106,20 +117,23 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
-					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
-							received_msg.data.avatar_id +
-							'.png" alt=""><b>' +
-							received_msg.data.username +
-							'</b><i>' +
-							time +
-							'</i><div class="aaa">' +
-							received_msg.data.content +
-							'</div></li>');
-					}
-					break;
+				if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+				{
+					chat_info.html(chat_info.html() +
+						'<li class="left"><img src="/static/images/user/' +
+						received_msg.data.avatar_id +
+						'.png" alt=""><b>' +
+						received_msg.data.username +
+						'</b><i>' +
+						time +
+						'</i><div class="aaa">' +
+						received_msg.data.content +
+						'</div></li>');
+				}
+				if ($('.rooms').length > 0) {
+					refreshUnreadCount();
+				}
+				break;
 				case -1:
 					ws.close() // 主动close掉
 					isServeClose = 1
@@ -540,5 +554,37 @@ function toLow() {
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
 }
+
+function updateUnreadBadge(roomId, count) {
+	let badge = $('.unread-badge[data-room-id="' + roomId + '"]');
+	if (count > 0) {
+		badge.removeClass('hidden');
+		badge.text(count > 99 ? '99' : count);
+	} else {
+		badge.addClass('hidden');
+	}
+}
+
+function refreshUnreadCount() {
+	if ($('.rooms').length > 0) {
+		$.ajax({
+			url: '/api/unread-count',
+			type: 'GET',
+			success: function(res) {
+				if (res.code === 0 && res.data) {
+					$.each(res.data, function(roomId, count) {
+						updateUnreadBadge(roomId, count);
+					});
+				}
+			}
+		});
+	}
+}
+
+$(document).ready(function() {
+	if ($('.rooms').length > 0) {
+		setInterval(refreshUnreadCount, 5000);
+	}
+});
 
 

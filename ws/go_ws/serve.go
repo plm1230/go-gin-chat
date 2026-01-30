@@ -472,6 +472,10 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 			})
 		}
 
+		if status == msgTypeSend {
+			models.IncrementUnreadCount(roomIdInt, intUid)
+		}
+
 	}
 
 	if status == msgTypeGetOnlineUser {

@@ -55,6 +55,7 @@ func Login(c *gin.Context) {
 
 	if userInfo.ID > 0 {
 		session.SaveAuthSession(c, string(strconv.Itoa(int(userInfo.ID))))
+		models.InitUserUnread(int(userInfo.ID))
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 		})
