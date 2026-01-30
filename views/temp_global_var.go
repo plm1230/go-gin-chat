@@ -2,6 +2,7 @@ package views
 
 import (
 	"embed"
+	"encoding/json"
 	"html/template"
 )
 
@@ -12,7 +13,15 @@ var (
 	embedTmpl embed.FS
 
 	// 自定义的函数必须在调用ParseFiles() ParseFS()之前创建。
-	funcMap = template.FuncMap{}
+	funcMap = template.FuncMap{
+		"safeJS": func(v interface{}) template.JS {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return template.JS("{}")
+			}
+			return template.JS(b)
+		},
+	}
 	GoTpl = template.Must(
 		template.New("").
 			Funcs(funcMap).

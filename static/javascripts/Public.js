@@ -29,6 +29,13 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 			alert('参数错误，请刷新页面重试');return false;
 		}
 
+		let isRoomPage = $('.main .chat_info').length > 0;
+		let isRoomListPage = $('.rooms').length > 0 && !isRoomPage;
+
+		if (isRoomListPage) {
+			userInfo.room_id = "1";
+		}
+
 		// 打开一个 web socket
 		// let ws = new WebSocket("ws://127.0.0.1:8322/ws");
 
@@ -45,13 +52,17 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 
 		ws.onopen = function () {
 			// layer.msg("websocket 连接已建立");
-			chat_info.html(chat_info.html() +
-				'<li class="systeminfo" > <span>' +
-				"✅ websocket 连接已建立 " +
-				'</span></li>');
+			if (isRoomPage) {
+				chat_info.html(chat_info.html() +
+					'<li class="systeminfo" > <span>' +
+					"✅ websocket 连接已建立 " +
+					'</span></li>');
+			}
 			ws.send(send_data);
 			//console.log("send_data 发送数据", send_data)
-			toLow();
+			if (isRoomPage) {
+				toLow();
+			}
 		};
 
 		// if ( toUserInfo )
@@ -106,20 +117,27 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
-					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
-							received_msg.data.avatar_id +
-							'.png" alt=""><b>' +
-							received_msg.data.username +
-							'</b><i>' +
-							time +
-							'</i><div class="aaa">' +
-							received_msg.data.content +
-							'</div></li>');
-					}
-					break;
+				if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+				{
+					chat_info.html(chat_info.html() +
+						'<li class="left"><img src="/static/images/user/' +
+						received_msg.data.avatar_id +
+						'.png" alt=""><b>' +
+						received_msg.data.username +
+						'</b><i>' +
+						time +
+						'</i><div class="aaa">' +
+						received_msg.data.content +
+						'</div></li>');
+				}
+				// 无论在哪个页面，收到新消息时都刷新未读消息计数
+				if ($('.rooms').length > 0) {
+					refreshUnreadCount();
+				} else if ($('.room').length > 0 && received_msg.data.uid != userInfo.uid) {
+					// 如果在聊天室页面且不是自己发的消息，延迟刷新未读消息计数
+					setTimeout(refreshUnreadCount, 1000);
+				}
+				break;
 				case -1:
 					ws.close() // 主动close掉
 					isServeClose = 1
@@ -190,6 +208,21 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 			console.log("serve 连接已关闭... " + _time(),evt);
 			// console.log(c);
 			toLow();
+			
+			// 如果是在聊天室页面，刷新未读消息计数
+			if ($('.room').length > 0) {
+				// 延迟刷新，确保后端已处理
+				setTimeout(function() {
+					// 使用AJAX请求刷新未读消息计数
+					$.ajax({
+						url: '/api/unread-count',
+						type: 'GET',
+						success: function(res) {
+							console.log('未读消息计数已更新', res);
+						}
+					});
+				}, 1000);
+			}
 		};
 		
 		ws.onerror = function (evt) {
@@ -540,5 +573,61 @@ function toLow() {
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
 }
+
+function updateUnreadBadge(roomId, count) {
+	let badge = $('.unread-badge[data-room-id="' + roomId + '"]');
+	if (count > 0) {
+		badge.removeClass('hidden');
+		badge.text(count > 99 ? '99' : count);
+	} else {
+		badge.addClass('hidden');
+	}
+}
+
+function refreshUnreadCount() {
+	if ($('.rooms').length > 0) {
+		$.ajax({
+			url: '/api/unread-count',
+			type: 'GET',
+			success: function(res) {
+				if (res.code === 0 && res.data) {
+					$.each(res.data, function(roomId, count) {
+						updateUnreadBadge(roomId, count);
+					});
+				}
+			},
+			error: function() {
+				console.log('获取未读消息计数失败');
+			}
+		});
+	}
+}
+
+$(document).ready(function() {
+	if ($('.rooms').length > 0) {
+		// 初始加载未读消息计数
+		refreshUnreadCount();
+		// 定时刷新未读消息计数
+		setInterval(refreshUnreadCount, 5000);
+		
+		// 监听页面可见性变化，当页面重新可见时刷新未读消息计数
+		document.addEventListener('visibilitychange', function() {
+			if (!document.hidden) {
+				// 立即刷新一次
+				refreshUnreadCount();
+				// 延迟再刷新一次，确保获取最新数据
+				setTimeout(refreshUnreadCount, 500);
+			}
+		});
+		
+		// 监听窗口获得焦点事件，当用户从其他标签页切换回来时刷新未读消息计数
+		window.addEventListener('focus', function() {
+			// 立即刷新一次
+			refreshUnreadCount();
+			// 延迟再刷新一次，确保获取最新数据
+			setTimeout(refreshUnreadCount, 500);
+		});
+	}
+});
 
 
