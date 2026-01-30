@@ -16,7 +16,7 @@
 <div class="scrollbar-macosx">
     <div class="header">
         <div class="toptext">
-            <a href="/home">
+            <a href="/home" id="back-to-home">
                 <span class="glyphicon glyphicon-arrow-left"></span> 返回大厅
             </a>
         </div>
@@ -148,6 +148,24 @@
 
         // 滚动到底部
         toLow();
+        
+        // 处理返回大厅链接点击事件
+        $('#back-to-home').click(function(e) {
+            // 先关闭WebSocket连接
+            if (ws) {
+                ws.close();
+            }
+            // 然后跳转到主页
+            window.location.href = '/home';
+            return false;
+        });
+        
+        // 处理页面卸载事件，确保WebSocket连接正确关闭
+        $(window).on('beforeunload', function() {
+            if (ws) {
+                ws.close();
+            }
+        });
     });
 </script>
 
