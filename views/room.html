@@ -8,6 +8,42 @@
     <link rel="stylesheet" href="/static/rolling/css/rolling.css">
     <link rel="stylesheet" href="/static/stylesheets/style.css">
     <link rel="stylesheet" href="/static/emoji/emojionearea.min.css">
+    <style>
+        .message-actions {
+            display: none;
+            position: absolute;
+            right: 10px;
+            top: 5px;
+            background-color: rgba(0, 0, 0, 0.7);
+            border-radius: 4px;
+            padding: 5px;
+        }
+        
+        .chat_info li {
+            position: relative;
+        }
+        
+        .chat_info li:hover .message-actions {
+            display: block;
+        }
+        
+        .revoke-btn {
+            color: #fff;
+            font-size: 12px;
+            padding: 2px 5px;
+            cursor: pointer;
+            border-radius: 3px;
+        }
+        
+        .revoke-btn:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+        
+        .revoked-message {
+            color: #999;
+            font-style: italic;
+        }
+    </style>
     <link rel="shortcut icon" href="/static/favicon.ico" type="image/x-icon" />
 </head>
 <body id="body-room" class="room" data-uid="{{ .user_info.uid }}" data-username="{{ .user_info.username }}"
@@ -65,10 +101,13 @@
 
                     {{if eq $uid .user_id}}
 
-                        <li class="right">
+                        <li class="right" data-message-id="{{ .id }}">
                             <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
                             <b>{{ .username }}</b>
                             <i>{{ .created_at }}</i>
+                            <div class="message-actions">
+                                <span class="revoke-btn" onclick="revokeMessage({{ .id }})">撤回</span>
+                            </div>
 
                             {{ if eq .image_url $nullSrl }}
 
@@ -80,7 +119,7 @@
 
                     {{else}}
 
-                        <li class="left">
+                        <li class="left" data-message-id="{{ .id }}">
                             <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
                             <b>{{ .username }}</b>
                             <i>{{ .created_at }}</i>

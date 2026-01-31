@@ -70,6 +70,7 @@ const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
 const msgTypePrivateChat = 5  // 私聊
+const msgTypeRevoke = 6        // 消息撤回
 
 const roomCount = 6 // 房间总数
 
@@ -129,6 +130,10 @@ func mainProcess(c *websocket.Conn) {
 			serveMsgStr = formatServeMsgStr(msgTypeSend)
 		}
 
+		if clientMsg.Status == msgTypeRevoke { // 消息撤回
+			serveMsgStr = formatServeMsgStr(msgTypeRevoke)
+		}
+
 		if clientMsg.Status == msgTypeGetOnlineUser {
 			serveMsgStr = formatServeMsgStr(msgTypeGetOnlineUser)
 			c.WriteMessage(websocket.TextMessage, serveMsgStr)
@@ -136,7 +141,7 @@ func mainProcess(c *websocket.Conn) {
 		}
 
 		//log.Println("serveMsgStr", string(serveMsgStr))
-		if clientMsg.Status == msgTypeSend || clientMsg.Status == msgTypeOnline {
+		if clientMsg.Status == msgTypeSend || clientMsg.Status == msgTypeOnline || clientMsg.Status == msgTypeRevoke {
 			notify(c, string(serveMsgStr))
 		}
 	}
@@ -246,9 +251,10 @@ func formatServeMsgStr(status int) []byte {
 		stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
 		intUid, _ := strconv.Atoi(stringUid)
 
+		var savedMessage models.Message
 		if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
 			// 存在图片
-			models.SaveContent(map[string]interface{}{
+			savedMessage = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data["content"],
@@ -256,19 +262,41 @@ func formatServeMsgStr(status int) []byte {
 				"image_url":  clientMsg.Data.(map[string]interface{})["image_url"].(string),
 			})
 		} else {
-			models.SaveContent(map[string]interface{}{
+			savedMessage = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"room_id":    data["room_id"],
 				"content":    data["content"],
 			})
 		}
+		
+		// 添加消息ID到返回数据中
+		data["message_id"] = savedMessage.ID
 
 	}
 
 	if status == msgTypeGetOnlineUser {
 		data["count"] = GetOnlineRoomUserCount(roomIdInt)
 		data["list"] = onLineUserList(roomIdInt)
+	}
+
+	if status == msgTypeRevoke {
+		// 处理消息撤回
+		messageIdStr := clientMsg.Data.(map[string]interface{})["message_id"].(string)
+		messageId, _ := strconv.Atoi(messageIdStr)
+		
+		stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
+		intUid, _ := strconv.Atoi(stringUid)
+		
+		// 调用撤回消息服务
+		err := models.RevokeMessage(messageId, intUid)
+		if err != nil {
+			// 如果撤回失败，返回错误信息
+			data["error"] = err.Error()
+		} else {
+			// 撤回成功，添加消息ID
+			data["message_id"] = messageId
+		}
 	}
 
 	jsonStrServeMsg := msg{

@@ -118,6 +118,21 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 							'</i><div class="aaa">' +
 							received_msg.data.content +
 							'</div></li>');
+					} else if (received_msg.data.uid == userInfo.uid && !isPrivateChat()) {
+						// 更新自己发送的消息的ID
+						if (received_msg.data.message_id) {
+							// 找到最新的消息（自己发送的）
+							let latestMessage = $('.main .chat_info li.right').last();
+							if (latestMessage.length > 0) {
+								let currentId = latestMessage.attr('data-message-id');
+								// 如果是临时ID，更新为真实ID
+								if (currentId && currentId.startsWith('temp_')) {
+									latestMessage.attr('data-message-id', received_msg.data.message_id);
+									// 更新撤回按钮的onclick事件
+									latestMessage.find('.revoke-btn').attr('onclick', 'revokeMessage(' + received_msg.data.message_id + ')');
+								}
+							}
+						}
 					}
 					break;
 				case -1:
@@ -160,6 +175,37 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					if (!isPrivateChat())
 					{
 						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
+					} else if (received_msg.data.uid == userInfo.uid) {
+						// 更新自己发送的私聊消息的ID
+						if (received_msg.data.message_id) {
+							// 找到最新的消息（自己发送的）
+							let latestMessage = $('.main .chat_info li.right').last();
+							if (latestMessage.length > 0) {
+								let currentId = latestMessage.attr('data-message-id');
+								// 如果是临时ID，更新为真实ID
+								if (currentId && currentId.startsWith('temp_')) {
+									latestMessage.attr('data-message-id', received_msg.data.message_id);
+									// 更新撤回按钮的onclick事件
+									latestMessage.find('.revoke-btn').attr('onclick', 'revokeMessage(' + received_msg.data.message_id + ')');
+								}
+							}
+						}
+					}
+					break;
+				case 6:
+					// 处理消息撤回
+					if (received_msg.data.error) {
+						// 如果有错误，显示错误信息
+						layer.msg(received_msg.data.error);
+					} else {
+						// 撤回成功，更新UI
+						let messageId = received_msg.data.message_id;
+						let messageElement = $('li[data-message-id="' + messageId + '"]');
+						if (messageElement.length > 0) {
+							let contentDiv = messageElement.find('div').not('.message-actions');
+							contentDiv.addClass('revoked-message').text('该消息已被撤回');
+							messageElement.find('.message-actions').hide();
+						}
 					}
 					break;
 				default:
@@ -497,7 +543,18 @@ $(document).ready(function(){
 
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			// 生成一个临时ID，实际ID应该从服务器返回
+			let tempId = 'temp_' + new Date().getTime();
+			$('.main .chat_info').html($('.main .chat_info').html() + 
+				'<li class="right" data-message-id="' + tempId + '">' +
+				'<img src="/static/images/user/' + userPortrait + '.png" alt="">' +
+				'<b>' + userName + '</b>' +
+				'<i>' + time + '</i>' +
+				'<div class="message-actions">' +
+				'<span class="revoke-btn" onclick="revokeMessage(\'' + tempId + '\')">撤回</span>' +
+				'</div>' +
+				'<div class="">' + message + '</div>' +
+				'</li>');
 		}
 	}
 	$('.text input').keypress(function(e) {
@@ -539,6 +596,79 @@ function toLow() {
 	$('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').animate({
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
+}
+
+// 撤回消息函数
+function revokeMessage(messageId) {
+	// 获取当前用户ID
+	let userId = $('.room').attr('data-uid');
+	
+	// 检查用户ID是否获取成功
+	if (!userId) {
+		console.error('无法获取用户ID');
+		layer.msg('用户信息获取失败，请刷新页面重试');
+		return;
+	}
+	
+	console.log('撤回消息 - 消息ID:', messageId, '用户ID:', userId);
+	
+	// 检查消息是否存在
+	let messageElement = $('li[data-message-id="' + messageId + '"]');
+	if (messageElement.length === 0) {
+		console.error('找不到消息元素');
+		layer.msg('消息不存在，请刷新页面重试');
+		return;
+	}
+	
+	// 发送撤回请求
+	$.ajax({
+		url: '/revoke-message',
+		type: 'POST',
+		beforeSend: function(xhr) {
+			// 确保请求包含必要的头信息
+			xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+			console.log('发送撤回请求 - 消息ID:', messageId, '用户ID:', userId);
+		},
+		data: {
+			message_id: messageId,
+			user_id: userId
+		},
+		success: function(response) {
+			console.log('撤回响应:', response);
+			if (response.status === 0) {
+				// 撤回成功，更新UI
+				let messageElement = $('li[data-message-id="' + messageId + '"]');
+				let contentDiv = messageElement.find('div').not('.message-actions');
+				contentDiv.addClass('revoked-message').text('该消息已被撤回');
+				messageElement.find('.message-actions').hide();
+				
+				// 通过WebSocket通知其他用户
+				let send_data = JSON.stringify({
+					"status": 6, // msgTypeRevoke
+					"data": {
+						"uid": userId,
+						"room_id": $('.room').attr('data-room_id'),
+						"username": $('.room').attr('data-username'),
+						"message_id": messageId
+					}
+				});
+				ws.send(send_data);
+			} else {
+				// 撤回失败，显示错误信息
+				console.error('撤回失败:', response.message);
+				layer.msg(response.message || '撤回失败');
+			}
+		},
+		error: function(xhr, status, error) {
+			console.error('撤回请求失败:', {
+				status: status,
+				error: error,
+				responseText: xhr.responseText,
+				statusCode: xhr.status
+			});
+			layer.msg('网络错误，撤回失败');
+		}
+	});
 }
 
 
