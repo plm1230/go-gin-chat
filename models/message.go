@@ -1,10 +1,12 @@
 package models
 
 import (
-	"gorm.io/gorm"
+	"errors"
 	"sort"
 	"strconv"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 type Message struct {
@@ -15,6 +17,8 @@ type Message struct {
 	RoomId    int
 	Content   string
 	ImageUrl  string
+	IsRevoked bool       // 标记消息是否被撤回
+	RevokedAt *time.Time // 撤回时间
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -39,7 +43,7 @@ func SaveContent(value interface{}) Message {
 	return m
 }
 
-func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
+func GetLimitMsg(roomId string, offset int) []map[string]interface{} {
 
 	var results []map[string]interface{}
 	ChatDB.Model(&Message{}).
@@ -52,7 +56,7 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 		Limit(100).
 		Scan(&results)
 
-	if offset == 0{
+	if offset == 0 {
 		sort.Slice(results, func(i, j int) bool {
 			return results[i]["id"].(uint32) < results[j]["id"].(uint32)
 		})
@@ -61,7 +65,7 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 	return results
 }
 
-func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
+func GetLimitPrivateMsg(uid, toUId string, offset int) []map[string]interface{} {
 
 	var results []map[string]interface{}
 	ChatDB.Model(&Message{}).
@@ -77,11 +81,50 @@ func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {
 		Limit(100).
 		Scan(&results)
 
-	if offset == 0{
+	if offset == 0 {
 		sort.Slice(results, func(i, j int) bool {
 			return results[i]["id"].(uint32) < results[j]["id"].(uint32)
 		})
 	}
 
 	return results
+}
+
+// RevokeMessage 撤回消息
+func RevokeMessage(messageId, userId int) error {
+	// 查询消息
+	var message Message
+	result := ChatDB.First(&message, messageId)
+	if result.Error != nil {
+		return result.Error
+	}
+
+	// 检查消息是否属于该用户
+	if message.UserId != userId {
+		return errors.New("无权限撤回此消息")
+	}
+
+	// 检查消息是否已被撤回
+	if message.IsRevoked {
+		return errors.New("消息已被撤回")
+	}
+
+	// 检查消息发送时间是否在2分钟内
+	if time.Since(message.CreatedAt) > 2*time.Minute {
+		return errors.New("消息发送超过2分钟，无法撤回")
+	}
+
+	// 更新消息状态
+	now := time.Now()
+	message.IsRevoked = true
+	message.RevokedAt = &now
+	result = ChatDB.Save(&message)
+	return result.Error
+}
+
+// GetMessageById 根据ID获取消息
+func GetMessageById(messageId int) (Message, error) {
+	var message Message
+	result := ChatDB.First(&message, messageId)
+	return message, result.Error
 }
