@@ -12,5 +12,6 @@ func InitDB()  {
 	// 参考 https://github.com/go-sql-driver/mysql#dsn-data-source-name 获取详情
 	dsn := viper.GetString(`mysql.dsn`)
 	ChatDB, _ = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	ChatDB.AutoMigrate(&Message{})
 	return
 }
