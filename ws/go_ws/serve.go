@@ -33,16 +33,18 @@ type wsClients struct {
 }
 
 type msgData struct {
-	Uid      string        `json:"uid"`
-	Username string        `json:"username"`
-	AvatarId string        `json:"avatar_id"`
-	ToUid    string        `json:"to_uid"`
-	Content  string        `json:"content"`
-	ImageUrl string        `json:"image_url"`
-	RoomId   string        `json:"room_id"`
-	Count    int           `json:"count"`
-	List     []interface{} `json:"list"`
-	Time     int64         `json:"time"`
+	Uid        string        `json:"uid"`
+	Username   string        `json:"username"`
+	AvatarId   string        `json:"avatar_id"`
+	ToUid      string        `json:"to_uid"`
+	Content    string        `json:"content"`
+	ImageUrl   string        `json:"image_url"`
+	RoomId     string        `json:"room_id"`
+	Count      int           `json:"count"`
+	List       []interface{} `json:"list"`
+	Time       int64         `json:"time"`
+	MsgId      string        `json:"msg_id"`      // 消息ID，用于撤回
+	IsRecalled int           `json:"is_recalled"` // 是否已撤回
 }
 
 // client & serve 的消息体
@@ -89,6 +91,7 @@ const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
 const msgTypePrivateChat = 5   // 私聊
+const msgTypeRecall = 6        // 撤回消息
 
 const roomCount = 6 // 房间总数
 
@@ -237,8 +240,12 @@ func read(c *websocket.Conn, done chan<- struct{}) {
 				}
 			}
 
-			_, serveMsg := formatServeMsgStr(status, c)
-			sMsg <- serveMsg
+			if status == msgTypeRecall { // 撤回消息
+				handleRecallMessage(c)
+			} else {
+				_, serveMsg := formatServeMsgStr(status, c)
+				sMsg <- serveMsg
+			}
 		}
 	}
 }
@@ -262,7 +269,7 @@ func write(done <-chan struct{}) {
 		case cl := <-sMsg:
 			serveMsgStr, _ := json.Marshal(cl)
 			switch cl.Status {
-			case msgTypeOnline, msgTypeSend:
+			case msgTypeOnline, msgTypeSend, msgTypeRecall:
 				notify(cl.Conn, string(serveMsgStr))
 			case msgTypeGetOnlineUser:
 				chNotify <- 1
@@ -454,9 +461,10 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 		// 保存消息
 		intUid, _ := strconv.Atoi(uid)
 
+		var savedMsg models.Message
 		if imageUrl != "" {
 			// 存在图片
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
@@ -464,7 +472,7 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 				"image_url":  imageUrl,
 			})
 		} else {
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
@@ -472,6 +480,8 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 			})
 		}
 
+		// 返回消息ID，用于撤回
+		data.MsgId = strconv.Itoa(int(savedMsg.ID))
 	}
 
 	if status == msgTypeGetOnlineUser {
@@ -498,6 +508,61 @@ func getRoomId() (string, int) {
 
 	roomIdInt, _ := strconv.Atoi(roomId)
 	return roomId, roomIdInt
+}
+
+// handleRecallMessage 处理撤回消息
+func handleRecallMessage(c *websocket.Conn) {
+	// 读取clientMsg需要加锁
+	clientMsgLock.Lock()
+	msgId := clientMsg.Data.MsgId
+	uid := clientMsg.Data.Uid
+	roomId := clientMsg.Data.RoomId
+	username := clientMsg.Data.Username
+	avatarId := clientMsg.Data.AvatarId
+	clientMsgLock.Unlock()
+
+	intUid, _ := strconv.Atoi(uid)
+
+	// 调用模型撤回消息
+	recalledMsg, err := models.RecallMessage(msgId, intUid)
+	if err != nil {
+		log.Println("撤回消息失败:", err)
+		return
+	}
+
+	// 检查是否成功撤回（是否是发送者、是否在2分钟内）
+	if recalledMsg.IsRecalled != 1 {
+		// 撤回失败，可能是权限不足或超过2分钟
+		chNotify <- 1
+		c.WriteMessage(websocket.TextMessage, []byte(`{"status":-2,"data":{"error":"撤回失败，只能撤回自己2分钟内发送的消息"}}`))
+		<-chNotify
+		return
+	}
+
+	// 构建撤回消息通知
+	data := msgData{
+		Username:   username,
+		Uid:        uid,
+		AvatarId:   avatarId,
+		RoomId:     roomId,
+		MsgId:      msgId,
+		IsRecalled: 1,
+		Time:       time.Now().UnixNano() / 1e6,
+	}
+
+	jsonStrServeMsg := msg{
+		Status: msgTypeRecall,
+		Data:   data,
+		Conn:   c,
+	}
+
+	// 先给发送者自己发送撤回确认
+	chNotify <- 1
+	serveMsgStr, _ := json.Marshal(jsonStrServeMsg)
+	c.WriteMessage(websocket.TextMessage, serveMsgStr)
+	<-chNotify
+
+	sMsg <- jsonStrServeMsg
 }
 
 // =======================对外方法=====================================

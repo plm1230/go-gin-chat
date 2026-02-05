@@ -304,6 +304,19 @@ ul{
 	border-radius: 20px;
 	font-size: 12px;
 }
+
+/* 撤回消息样式 */
+.room .chat_info .recalled-msg {
+	background-color: #999 !important;
+	color: #fff;
+	font-style: italic;
+	text-align: center;
+	padding: 5px 15px;
+	border-radius: 5px;
+}
+.room .chat_info li.right[data-is-recalled="0"]:hover {
+	cursor: context-menu;
+}
 .room .input{
 	/*position: fixed;*/
 	/*bottom: 0;*/
