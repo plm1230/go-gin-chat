@@ -106,20 +106,31 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
-					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
-							received_msg.data.avatar_id +
-							'.png" alt=""><b>' +
-							received_msg.data.username +
-							'</b><i>' +
-							time +
-							'</i><div class="aaa">' +
-							received_msg.data.content +
-							'</div></li>');
+				if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+				{
+					chat_info.html(chat_info.html() +
+						'<li class="left" data-msg-id="' + received_msg.data.msg_id + '" data-is-recalled="0"><img src="/static/images/user/' +
+						received_msg.data.avatar_id +
+						'.png" alt=""><b>' +
+						received_msg.data.username +
+						'</b><i>' +
+						time +
+						'</i><div class="aaa">' +
+						received_msg.data.content +
+						'</div></li>');
+				} else if (received_msg.data.uid == userInfo.uid && !isPrivateChat()) {
+				// 自己发送的消息，更新消息ID
+				let lastRightMsg = chat_info.find('li.right').last();
+				if (lastRightMsg.length > 0) {
+					let currentMsgId = lastRightMsg.attr('data-msg-id');
+					// 如果没有ID或者是临时ID，则更新为真实ID
+					if (!currentMsgId || currentMsgId.startsWith('temp_')) {
+						lastRightMsg.attr('data-msg-id', received_msg.data.msg_id);
+						lastRightMsg.attr('data-is-recalled', '0');
 					}
-					break;
+				}
+			}
+				break;
 				case -1:
 					ws.close() // 主动close掉
 					isServeClose = 1
@@ -156,13 +167,27 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					//console.log("在线用户",received_msg);
 					break;
 				case 5:
-					// 私聊通知
-					if (!isPrivateChat())
-					{
-						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
-					}
-					break;
-				default:
+				// 私聊通知
+				if (!isPrivateChat())
+				{
+					layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
+				}
+				break;
+			case 6:
+				// 撤回消息通知
+				// 更新UI，将对应消息标记为已撤回
+				let recallMsgId = received_msg.data.msg_id;
+				let recallMsgElement = $('li[data-msg-id="' + recallMsgId + '"]');
+				if (recallMsgElement.length > 0) {
+					recallMsgElement.find('div').first().replaceWith('<div class="recalled-msg">消息已撤回</div>');
+					recallMsgElement.attr('data-is-recalled', '1');
+				}
+				break;
+			case -2:
+				// 撤回失败
+				layer.msg(received_msg.data.error);
+				break;
+			default:
 			}
 			// console.log("数据已接收...", received_msg);
 
@@ -497,9 +522,48 @@ $(document).ready(function(){
 
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+
+			// 生成临时ID，等待服务器返回真实ID
+			let tempId = 'temp_' + Date.now();
+			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right" data-msg-id="' + tempId + '" data-is-recalled="0"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
 		}
 	}
+
+	// 右键菜单 - 撤回消息
+	$(document).on('contextmenu', 'li.right', function(e) {
+		// 检查消息是否已撤回
+		if ($(this).attr('data-is-recalled') === '1') {
+			return;
+		}
+
+		e.preventDefault();
+		let msgId = $(this).attr('data-msg-id');
+		let msgElement = $(this);
+
+		// 检查是否是临时ID（还未收到服务器确认的消息）
+		if (msgId && msgId.startsWith('temp_')) {
+			layer.msg('消息发送中，请稍后再试');
+			return;
+		}
+
+		layer.confirm('确定要撤回这条消息吗？', {
+			btn: ['确定', '取消']
+		}, function(index) {
+			layer.close(index);
+			// 发送撤回请求
+			let recallData = JSON.stringify({
+				"status": 6,
+				"data": {
+					"uid": $('.room').attr('data-uid').toString(),
+					"username": $('.room').attr('data-username'),
+					"avatar_id": $('.room').attr('data-avatar_id'),
+					"room_id": $('.room').attr('data-room_id'),
+					"msg_id": msgId
+				}
+			});
+			ws.send(recallData);
+		});
+	});
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
 			$('#subxx').click();
