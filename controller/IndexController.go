@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
@@ -61,6 +62,12 @@ func Room(c *gin.Context) {
 	}
 
 	userInfo := user_service.GetUserInfo(c)
+
+	// 标记房间已读
+	roomIdInt, _ := strconv.Atoi(roomId)
+	uid := int(userInfo["uid"].(uint))
+	models.MarkRoomAsRead(uid, roomIdInt)
+
 	msgList := message_service.GetLimitMsg(roomId, 0)
 
 	c.HTML(http.StatusOK, "room.html", gin.H{
@@ -126,5 +133,55 @@ func Pagination(c *gin.Context) {
 		"data": map[string]interface{}{
 			"list": msgList,
 		},
+	})
+}
+
+// GetUnreadCount 获取未读消息数
+func GetUnreadCount(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	if len(userInfo) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"code": -1,
+			"msg":  "未登录",
+		})
+		return
+	}
+
+	uid := int(userInfo["uid"].(uint))
+	unreadCounts := models.GetAllUnreadCount(uid)
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": unreadCounts,
+	})
+}
+
+// MarkRoomAsRead 标记房间已读
+func MarkRoomAsRead(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	if len(userInfo) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"code": -1,
+			"msg":  "未登录",
+		})
+		return
+	}
+
+	roomId := c.PostForm("room_id")
+	roomIdInt, err := strconv.Atoi(roomId)
+	if err != nil || roomIdInt < 1 || roomIdInt > 6 {
+		c.JSON(http.StatusOK, gin.H{
+			"code": -1,
+			"msg":  "房间ID无效",
+		})
+		return
+	}
+
+	uid := int(userInfo["uid"].(uint))
+	models.MarkRoomAsRead(uid, roomIdInt)
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"msg":  "已标记为已读",
 	})
 }
