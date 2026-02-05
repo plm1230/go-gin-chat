@@ -252,6 +252,31 @@ ul{
 	color: #272;
 }
 
+/* 未读消息红点 */
+.rooms .room_list .thumbnail {
+	position: relative;
+}
+.rooms .room_list .unread-badge {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	background-color: #ff4d4f;
+	color: #fff;
+	font-size: 12px;
+	font-weight: bold;
+	min-width: 20px;
+	height: 20px;
+	line-height: 20px;
+	border-radius: 10px;
+	text-align: center;
+	padding: 0 6px;
+	z-index: 100;
+	box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+.rooms .room_list .unread-badge.hidden {
+	display: none;
+}
+
 
  /*  -------------------------------------------------------room------------------------------- */
 

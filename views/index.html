@@ -36,8 +36,9 @@
 				{{range .rooms}}
 
 				<div class="col-xs-6 col-sm-6 col-md-4">
-					<a href="/room/{{ .id }}" class="thumbnail">
+					<a href="/room/{{ .id }}" class="thumbnail" data-room-id="{{ .id }}">
 						<img src="/static/images/rooms/{{ .id }}.jpg" alt="聊天室{{ .id }}">
+						<span class="unread-badge hidden" data-room-id="{{ .id }}">0</span>
 						<span><span class='glyphicon glyphicon-user'></span>&nbsp;{{ .num }}</span>
 					</a>
 				</div>
@@ -46,5 +47,59 @@
 			</div>
 		</div>
 	</div>
+
+	<script>
+		$(document).ready(function() {
+			// 获取未读消息数
+			function loadUnreadCount() {
+				$.ajax({
+					url: '/unread-count',
+					type: 'GET',
+					dataType: 'json',
+					success: function(res) {
+						if (res.code === 0) {
+							updateUnreadBadges(res.data);
+						}
+					}
+				});
+			}
+
+			// 更新红点显示
+			function updateUnreadBadges(data) {
+				for (var roomId in data) {
+					var count = data[roomId];
+					var $badge = $('.unread-badge[data-room-id="' + roomId + '"]');
+					if (count > 0) {
+						// 最大显示99
+						var displayCount = count > 99 ? '99+' : count;
+						$badge.text(displayCount).removeClass('hidden');
+					} else {
+						$badge.addClass('hidden');
+					}
+				}
+			}
+
+			// 页面加载时获取未读消息数
+			loadUnreadCount();
+
+			// 每10秒刷新一次未读消息数
+			setInterval(loadUnreadCount, 10000);
+
+			// 监听 pageshow 事件，处理浏览器返回键
+			$(window).on('pageshow', function(event) {
+				// 如果是从缓存加载的页面（如点击返回键），重新获取未读消息数
+				if (event.originalEvent.persisted) {
+					loadUnreadCount();
+				}
+			});
+
+			// 监听 visibilitychange 事件，页面变为可见时刷新
+			document.addEventListener('visibilitychange', function() {
+				if (!document.hidden) {
+					loadUnreadCount();
+				}
+			});
+		});
+	</script>
 </body>
 </html>

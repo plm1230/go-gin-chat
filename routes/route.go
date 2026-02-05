@@ -38,6 +38,8 @@ func InitRoute() *gin.Engine {
 			authorized.GET("/private-chat", controller.PrivateChat)
 			authorized.POST("/img-kr-upload", controller.ImgKrUpload)
 			authorized.GET("/pagination", controller.Pagination)
+			authorized.GET("/unread-count", controller.GetUnreadCount)
+			authorized.POST("/mark-read", controller.MarkRoomAsRead)
 		}
 
 	}
