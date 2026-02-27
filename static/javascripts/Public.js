@@ -106,20 +106,29 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
-					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
-							received_msg.data.avatar_id +
-							'.png" alt=""><b>' +
-							received_msg.data.username +
-							'</b><i>' +
-							time +
-							'</i><div class="aaa">' +
-							received_msg.data.content +
-							'</div></li>');
+				if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+				{
+					chat_info.html(chat_info.html() +
+						'<li class="left" data-msg-id="' + received_msg.data.msg_id + '"><img src="/static/images/user/' +
+						received_msg.data.avatar_id +
+						'.png" alt=""><b>' +
+						received_msg.data.username +
+						'</b><i>' +
+						time +
+						'</i><div class="aaa">' +
+						received_msg.data.content +
+						'</div></li>');
+				} else if ( received_msg.data.uid == userInfo.uid && !isPrivateChat() ) {
+					// 自己发送的消息，更新消息ID
+					if (lastSentMsgId && received_msg.data.msg_id) {
+						let tempMsgElement = $('.chat_info li[data-msg-id="' + lastSentMsgId + '"]');
+						if (tempMsgElement.length > 0) {
+							tempMsgElement.attr('data-msg-id', received_msg.data.msg_id);
+						}
+						lastSentMsgId = null;
 					}
-					break;
+				}
+				break;
 				case -1:
 					ws.close() // 主动close掉
 					isServeClose = 1
@@ -156,13 +165,34 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					//console.log("在线用户",received_msg);
 					break;
 				case 5:
-					// 私聊通知
-					if (!isPrivateChat())
-					{
-						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
+				// 私聊通知
+				if (!isPrivateChat())
+				{
+					layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
+				} else if (isPrivateChat() && received_msg.data.uid == userInfo.uid) {
+					// 私聊中自己发送的消息，更新消息ID
+					if (lastSentMsgId && received_msg.data.msg_id) {
+						let tempMsgElement = $('.chat_info li[data-msg-id="' + lastSentMsgId + '"]');
+						if (tempMsgElement.length > 0) {
+							tempMsgElement.attr('data-msg-id', received_msg.data.msg_id);
+						}
+						lastSentMsgId = null;
 					}
-					break;
-				default:
+				} else if (isPrivateChat() && received_msg.data.uid != userInfo.uid) {
+					// 私聊中接收到的对方消息，添加消息ID
+					// 这里不需要额外处理，因为消息已经在父窗口处理
+				}
+				break;
+			case 6:
+				// 消息撤回
+				console.log("Received withdraw message:", received_msg);
+				handleWithdrawMessage(received_msg.data);
+				break;
+			case -2:
+				// 撤回失败错误提示
+				layer.msg(received_msg.data.error);
+				break;
+			default:
 			}
 			// console.log("数据已接收...", received_msg);
 
@@ -492,14 +522,106 @@ $(document).ready(function(){
 	$('.imgFileico').click(function(event) {
 		$('.imgFileBtn').click();
 	});
-	function sends_message (userName, userPortrait, message) {
+	// 存储最后发送的消息ID
+	let lastSentMsgId = null;
+
+	function sends_message (userName, userPortrait, message, msgId = '') {
 		if(message!='') {
 
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+
+			// 如果有msgId，说明是历史消息加载，否则是新消息
+			if (msgId) {
+				$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right" data-msg-id="' + msgId + '"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			} else {
+				// 生成临时ID用于新消息
+				lastSentMsgId = 'temp_' + Date.now();
+				$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right" data-msg-id="' + lastSentMsgId + '"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			}
 		}
 	}
+
+	// 处理消息撤回
+	function handleWithdrawMessage(data) {
+		console.log("handleWithdrawMessage:", data);
+		let msgId = data.msg_id;
+		console.log("Looking for msgId:", msgId);
+		let msgElement = $('.chat_info li[data-msg-id="' + msgId + '"]');
+		console.log("Found element:", msgElement.length);
+		if (msgElement.length > 0) {
+			// 找到消息内容的div（通常是最后一个div，或者是包含文本/图片的div）
+			let contentDiv = msgElement.find('div').not('.withdrawn-msg').last();
+			if (contentDiv.length === 0) {
+				contentDiv = msgElement.find('div').first();
+			}
+			contentDiv.addClass('withdrawn-msg').text('消息已被撤回');
+			console.log("Message withdrawn successfully");
+		}
+	}
+
+	// 发送撤回消息请求
+	function sendWithdrawRequest(msgId) {
+		console.log("sendWithdrawRequest:", msgId);
+		let send_data = JSON.stringify({
+			"status": 6,
+			"data": {
+				"uid": $('.room').attr('data-uid').toString(),
+				"username": $('.room').attr('data-username'),
+				"avatar_id": $('.room').attr('data-avatar_id'),
+				"room_id": $('.room').attr('data-room_id'),
+				"msg_id": msgId.toString(),
+				"to_uid": isPrivateChat() ? getQueryVariable("uid") : "0"
+			}
+		});
+		console.log("sendWithdrawRequest data:", send_data);
+		ws.send(send_data);
+	}
+
+	// 右键菜单
+	let contextMenu = $('<div class="context-menu"><div class="menu-item">撤回消息</div></div>');
+	$('body').append(contextMenu);
+
+	let currentMsgId = null;
+	let currentMsgTime = null;
+
+	// 绑定右键事件到聊天消息
+	$(document).on('contextmenu', '.chat_info li.right', function(e) {
+		e.preventDefault();
+		let msgId = $(this).attr('data-msg-id');
+		console.log("Right click on message:", msgId);
+
+		// 检查是否是临时ID（服务器还未确认的消息）
+		if (msgId && msgId.toString().startsWith('temp_')) {
+			layer.msg('消息正在发送中，请稍后再试');
+			return;
+		}
+
+		currentMsgId = msgId;
+		currentMsgTime = new Date().getTime(); // 记录当前时间用于检查2分钟限制
+
+		// 检查是否是2分钟内的消息（简单判断：临时ID或检查服务器返回的时间）
+		// 这里简化处理，实际应该根据消息创建时间判断
+		contextMenu.css({
+			top: e.pageY + 'px',
+			left: e.pageX + 'px'
+		}).show();
+		console.log("Context menu shown");
+	});
+
+	// 点击其他地方隐藏菜单
+	$(document).on('click', function() {
+		contextMenu.hide();
+	});
+
+	// 点击撤回
+	$(document).on('click', '.context-menu .menu-item', function() {
+		console.log("Menu item clicked, currentMsgId:", currentMsgId);
+		if (currentMsgId) {
+			sendWithdrawRequest(currentMsgId);
+		}
+		contextMenu.hide();
+	});
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
 			$('#subxx').click();
