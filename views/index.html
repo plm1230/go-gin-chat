@@ -12,6 +12,13 @@
 	<script type="text/javascript" src="//s2.pstatp.com/cdn/expire-1-M/jquery/1.11.2/jquery.min.js"></script>
 	<script type="text/javascript" src="//s2.pstatp.com/cdn/expire-1-M/twitter-bootstrap/3.3.5/js/bootstrap.min.js"></script>
 	<script type="text/javascript" src="/static/rolling/js/rolling.js"></script>
+	<script>
+	    window.addEventListener('pageshow', function(event) {
+	        if (event.persisted || (window.performance && window.performance.navigation.type == 2)) {
+	            window.location.reload();
+	        }
+	    });
+	</script>
 </head>
 <body class="rooms">
 	<div class="scrollbar-macosx">
@@ -39,6 +46,9 @@
 					<a href="/room/{{ .id }}" class="thumbnail">
 						<img src="/static/images/rooms/{{ .id }}.jpg" alt="聊天室{{ .id }}">
 						<span><span class='glyphicon glyphicon-user'></span>&nbsp;{{ .num }}</span>
+						{{ if .unread }}
+						<span class="unread-badge">{{ if gt .unread 99 }}99+{{ else }}{{ .unread }}{{ end }}</span>
+						{{ end }}
 					</a>
 				</div>
 
