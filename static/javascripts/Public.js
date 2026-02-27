@@ -12,6 +12,8 @@ const websocketHeartbeatJsOptions = {
 let websocketHeartbeatJs = new WebsocketHeartbeatJs(websocketHeartbeatJsOptions);
 
 let ws = websocketHeartbeatJs;
+let sentMsgIds = {};
+const REVOKE_TIMEOUT = 2 * 60 * 1000;
 // let ws = new WebSocket("ws://"+ window.location.host +"/ws");
 
 function _time(time = +new Date()) {
@@ -106,18 +108,30 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
+					var msgHtml = '';
+					var msgId = received_msg.data.msg_id || '';
 					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
 					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
-							received_msg.data.avatar_id +
-							'.png" alt=""><b>' +
-							received_msg.data.username +
-							'</b><i>' +
-							time +
-							'</i><div class="aaa">' +
-							received_msg.data.content +
-							'</div></li>');
+						if (received_msg.data.is_revoked) {
+							msgHtml = '<li class="left" data-msg-id="' + msgId + '"><img src="/static/images/user/' +
+								received_msg.data.avatar_id +
+								'.png" alt=""><b>' +
+								received_msg.data.username +
+								'</b><i>' +
+								time +
+								'</i><div class="aaa revoked-msg">消息已撤回</div></li>';
+						} else {
+							msgHtml = '<li class="left" data-msg-id="' + msgId + '"><img src="/static/images/user/' +
+								received_msg.data.avatar_id +
+								'.png" alt=""><b>' +
+								received_msg.data.username +
+								'</b><i>' +
+								time +
+								'</i><div class="aaa">' +
+								received_msg.data.content +
+								'</div></li>';
+						}
+						chat_info.html(chat_info.html() + msgHtml);
 					}
 					break;
 				case -1:
@@ -156,10 +170,42 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 					//console.log("在线用户",received_msg);
 					break;
 				case 5:
-					// 私聊通知
-					if (!isPrivateChat())
-					{
-						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
+					var msgId = received_msg.data.msg_id || '';
+					if (isPrivateChat()) {
+						if (received_msg.data.uid != userInfo.uid) {
+							var msgHtml = '';
+							if (received_msg.data.is_revoked) {
+								msgHtml = '<li class="left" data-msg-id="' + msgId + '"><img src="/static/images/user/' +
+									received_msg.data.avatar_id +
+									'.png" alt=""><b>' +
+									received_msg.data.username +
+									'</b><i>' +
+									time +
+									'</i><div class="aaa revoked-msg">消息已撤回</div></li>';
+							} else {
+								msgHtml = '<li class="left" data-msg-id="' + msgId + '"><img src="/static/images/user/' +
+									received_msg.data.avatar_id +
+									'.png" alt=""><b>' +
+									received_msg.data.username +
+									'</b><i>' +
+									time +
+									'</i><div class="aaa">' +
+									received_msg.data.content +
+									'</div></li>';
+							}
+							chat_info.html(chat_info.html() + msgHtml);
+						}
+					} else {
+						layer.msg(received_msg.data.username+'：'+ (received_msg.data.is_revoked ? '消息已撤回' : received_msg.data.content));
+					}
+					break;
+				case 6:
+					var msgId = received_msg.data.msg_id;
+					if (msgId) {
+						$('li[data-msg-id="' + msgId + '"]').each(function() {
+							$(this).find('.aaa').html('<span class="revoked-msg">消息已撤回</span>').removeClass('revokeable');
+							$(this).find('.revoke-btn').remove();
+						});
 					}
 					break;
 				default:
@@ -494,11 +540,56 @@ $(document).ready(function(){
 	});
 	function sends_message (userName, userPortrait, message) {
 		if(message!='') {
-
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			let msgId = 'temp_' + Date.now();
+			let msgHtml = '<li class="right" data-msg-id="' + msgId + '"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="aaa revokeable">' + message  +'</div></li>';
+			$('.main .chat_info').html($('.main .chat_info').html() + msgHtml);
+			var newMsg = $('.main .chat_info li[data-msg-id="' + msgId + '"]');
+			if (newMsg.length > 0) {
+				addRevokeButton(newMsg, msgId);
+			}
 		}
+	}
+
+	function addRevokeButton(msgElement, tempId) {
+		var revokeBtn = $('<button class="revoke-btn">撤回</button>');
+		var contentDiv = msgElement.find('.aaa.revokeable');
+		if (contentDiv.length > 0 && !contentDiv.find('.revoke-btn').length) {
+			contentDiv.css('position', 'relative');
+			contentDiv.append(revokeBtn);
+		}
+
+		revokeBtn.on('click', function() {
+			var msgId = msgElement.attr('data-msg-id');
+			if (msgId && msgId.startsWith('temp_')) {
+				layer.msg('等待服务器返回消息ID');
+				return;
+			}
+			revokeMessage(msgId, tempId);
+		});
+
+		setTimeout(function() {
+			revokeBtn.fadeOut(function() { $(this).remove(); });
+		}, REVOKE_TIMEOUT);
+	}
+
+	function revokeMessage(msgId, tempId) {
+		$.ajax({
+			url: '/revoke-message',
+			type: 'POST',
+			data: { msg_id: msgId },
+			success: function(res) {
+				if (res.code === 0) {
+					layer.msg('撤回成功');
+				} else {
+					layer.msg(res.msg || '撤回失败');
+				}
+			},
+			error: function() {
+				layer.msg('请求失败');
+			}
+		});
 	}
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
@@ -539,6 +630,39 @@ function toLow() {
 	$('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').animate({
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
+}
+
+function updateMsgId(tempId, realMsgId) {
+	var msgElem = $('li.right[data-msg-id="' + tempId + '"]');
+	if (msgElem.length > 0) {
+		msgElem.attr('data-msg-id', realMsgId);
+	}
+}
+
+function bindServerMsgId() {
+	var originalOnMessage = ws.onmessage;
+	var lastTempId = null;
+
+	$(document).on('click', '#subxx, .imgFileBtn', function() {
+		lastTempId = 'temp_' + Date.now();
+	});
+
+	ws.onmessage = function(evt) {
+		var received_msg = JSON.parse(evt.data);
+		if ((received_msg.status === 3 || received_msg.status === 5) && 
+			received_msg.data.msg_id && 
+			received_msg.data.uid == $('.room').attr('data-uid')) {
+			var tempIds = Object.keys(sentMsgIds);
+			if (tempIds.length > 0) {
+				var tempId = tempIds[tempIds.length - 1];
+				if (sentMsgIds[tempId] === 'pending') {
+					updateMsgId(tempId, received_msg.data.msg_id);
+					delete sentMsgIds[tempId];
+				}
+			}
+		}
+		originalOnMessage.call(ws, evt);
+	};
 }
 
 

@@ -15,6 +15,7 @@ type Message struct {
 	RoomId    int
 	Content   string
 	ImageUrl  string
+	IsRevoked bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -59,6 +60,42 @@ func GetLimitMsg(roomId string,offset int) []map[string]interface{} {
 	}
 
 	return results
+}
+
+func RevokeMessage(msgId uint, userId int) (bool, string, Message) {
+	var msg Message
+	if err := ChatDB.First(&msg, msgId).Error; err != nil {
+		return false, "消息不存在", msg
+	}
+
+	if msg.UserId != userId {
+		return false, "只能撤回自己发送的消息", msg
+	}
+
+	if msg.IsRevoked {
+		return false, "消息已被撤回", msg
+	}
+
+	now := time.Now()
+	diff := now.Sub(msg.CreatedAt)
+	if diff > 2*time.Minute {
+		return false, "只能撤回2分钟内的消息", msg
+	}
+
+	msg.IsRevoked = true
+	msg.Content = "消息已撤回"
+	msg.ImageUrl = ""
+	ChatDB.Save(&msg)
+
+	return true, "", msg
+}
+
+func GetMsgById(msgId uint) (Message, error) {
+	var msg Message
+	if err := ChatDB.First(&msg, msgId).Error; err != nil {
+		return msg, err
+	}
+	return msg, nil
 }
 
 func GetLimitPrivateMsg(uid, toUId string,offset int) []map[string]interface{} {

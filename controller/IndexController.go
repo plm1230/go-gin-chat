@@ -2,9 +2,11 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
+	"go-gin-chat/ws/go_ws"
 	"go-gin-chat/ws/primary"
 	"net/http"
 	"strconv"
@@ -125,6 +127,45 @@ func Pagination(c *gin.Context) {
 		"code": 0,
 		"data": map[string]interface{}{
 			"list": msgList,
+		},
+	})
+}
+
+func RevokeMessage(c *gin.Context) {
+	msgIdStr := c.PostForm("msg_id")
+	msgId, err := strconv.ParseUint(msgIdStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code":  1,
+			"msg":   "消息ID格式错误",
+			"data":  nil,
+		})
+		return
+	}
+
+	userInfo := user_service.GetUserInfo(c)
+	userId := int(userInfo["uid"].(uint))
+
+	success, msg, savedMsg := models.RevokeMessage(uint(msgId), userId)
+	if !success {
+		c.JSON(http.StatusOK, gin.H{
+			"code":  1,
+			"msg":   msg,
+			"data":  nil,
+		})
+		return
+	}
+
+	go_ws.BroadcastRevokeMessage(savedMsg.ID, savedMsg.RoomId, savedMsg.ToUserId)
+
+	c.JSON(http.StatusOK, gin.H{
+		"code":  0,
+		"msg":   "撤回成功",
+		"data": map[string]interface{}{
+			"msg_id": savedMsg.ID,
+			"room_id": savedMsg.RoomId,
+			"to_user_id": savedMsg.ToUserId,
+			"content": savedMsg.Content,
 		},
 	})
 }
