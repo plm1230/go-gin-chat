@@ -39,6 +39,9 @@
 					<a href="/room/{{ .id }}" class="thumbnail">
 						<img src="/static/images/rooms/{{ .id }}.jpg" alt="聊天室{{ .id }}">
 						<span><span class='glyphicon glyphicon-user'></span>&nbsp;{{ .num }}</span>
+						{{if gt .unread_count 0}}
+						<span class="unread-badge">{{if gt .unread_count 99}}99+{{else}}{{ .unread_count }}{{end}}</span>
+						{{end}}
 					</a>
 				</div>
 
@@ -46,5 +49,37 @@
 			</div>
 		</div>
 	</div>
+	<script>
+		function updateUnreadCount() {
+			$.get('/unread-count', function(res) {
+				if (res.code === 0) {
+					var counts = res.data.unread_counts;
+					$('.room_list .thumbnail').each(function() {
+						var roomId = $(this).attr('href').replace('/room/', '');
+						var count = counts[roomId];
+						var badge = $(this).find('.unread-badge');
+						if (count > 0) {
+							var displayCount = count > 99 ? '99+' : count;
+							if (badge.length === 0) {
+								$(this).append('<span class="unread-badge">' + displayCount + '</span>');
+							} else {
+								badge.text(displayCount);
+							}
+						} else {
+							badge.remove();
+						}
+					});
+				}
+			});
+		}
+
+		setInterval(updateUnreadCount, 5000);
+
+		$(window).on('pageshow', function(event) {
+			if (event.originalEvent.persisted) {
+				updateUnreadCount();
+			}
+		});
+	</script>
 </body>
 </html>
