@@ -391,4 +391,31 @@ ul{
 	color: #afa;
 }
 
+.revoke-btn {
+	position: absolute;
+	top: -25px;
+	right: 0;
+	padding: 2px 8px;
+	font-size: 12px;
+	background: #ff6b6b;
+	color: #fff;
+	border: none;
+	border-radius: 3px;
+	cursor: pointer;
+	opacity: 0.8;
+	transition: opacity 0.2s;
+}
+.revoke-btn:hover {
+	opacity: 1;
+}
+.right .revoke-btn {
+	top: -25px;
+	left: auto;
+	right: 0;
+}
+.revoked-msg {
+	color: #999;
+	font-style: italic;
+}
+
 
