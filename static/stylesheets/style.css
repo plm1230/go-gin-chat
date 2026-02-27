@@ -391,4 +391,14 @@ ul{
 	color: #afa;
 }
 
+.recalled-msg {
+	color: #999;
+	font-style: italic;
+	font-size: 12px;
+}
+
+.recall-btn:hover {
+	color: #f00 !important;
+}
+
 

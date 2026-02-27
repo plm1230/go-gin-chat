@@ -65,30 +65,36 @@
 
                     {{if eq $uid .user_id}}
 
-                        <li class="right">
+                        <li class="right" data-message-id="{{ .id }}" data-created-at="{{ .created_at }}">
                             <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
                             <b>{{ .username }}</b>
                             <i>{{ .created_at }}</i>
 
-                            {{ if eq .image_url $nullSrl }}
-
-                            <div>{{ .content }}</div>
+                            {{ if eq .is_recalled 1 }}
+                            <div class="recalled-msg">你撤回了一条消息</div>
+                            {{else}}
+                                {{ if eq .image_url $nullSrl }}
+                            <div>{{ .content }} <span class="recall-btn" onclick="recallMessage({{ .id }})" title="撤回消息" style="display:none;cursor:pointer;margin-left:5px;color:#888;font-size:12px;">[撤回]</span></div>
                                 {{else}}
-                            <div><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/></div>
+                            <div><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/> <span class="recall-btn" onclick="recallMessage({{ .id }})" title="撤回消息" style="display:none;cursor:pointer;margin-left:5px;color:#888;font-size:12px;">[撤回]</span></div>
                                 {{end}}
+                            {{end}}
                         </li>
 
                     {{else}}
 
-                        <li class="left">
+                        <li class="left" data-message-id="{{ .id }}" data-created-at="{{ .created_at }}">
                             <img src="/static/images/user/{{ .avatar_id }}.png" alt="">
                             <b>{{ .username }}</b>
                             <i>{{ .created_at }}</i>
-                            {{ if eq .image_url $nullSrl }}
-
-                                <div>{{ .content }}</div>
+                            {{ if eq .is_recalled 1 }}
+                            <div class="recalled-msg">对方撤回了一条消息</div>
                             {{else}}
+                                {{ if eq .image_url $nullSrl }}
+                                <div>{{ .content }}</div>
+                                {{else}}
                                 <div><img class="load-img" data-src="{{ .image_url }}" src="https://cdn.jsdelivr.net/gh/hezhizheng/static-image-hosting@master/image-hosting/20210420094013_LVZYIITUUVRWREEE.jpg"/></div>
+                                {{end}}
                             {{end}}
                         </li>
 
@@ -282,6 +288,8 @@
                 document.cookie=keys[i]+"=0; expire="+date.toGMTString()+"; path=/";
         }
     }
+
+    setTimeout(showRecallButtons, 1000);
 
 </script>
 

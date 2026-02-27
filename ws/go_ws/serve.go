@@ -33,16 +33,18 @@ type wsClients struct {
 }
 
 type msgData struct {
-	Uid      string        `json:"uid"`
-	Username string        `json:"username"`
-	AvatarId string        `json:"avatar_id"`
-	ToUid    string        `json:"to_uid"`
-	Content  string        `json:"content"`
-	ImageUrl string        `json:"image_url"`
-	RoomId   string        `json:"room_id"`
-	Count    int           `json:"count"`
-	List     []interface{} `json:"list"`
-	Time     int64         `json:"time"`
+	Uid       string        `json:"uid"`
+	Username  string        `json:"username"`
+	AvatarId  string        `json:"avatar_id"`
+	ToUid     string        `json:"to_uid"`
+	Content   string        `json:"content"`
+	ImageUrl  string        `json:"image_url"`
+	RoomId    string        `json:"room_id"`
+	Count     int           `json:"count"`
+	List      []interface{} `json:"list"`
+	Time      int64         `json:"time"`
+	MessageId int           `json:"message_id"`
+	TempLiId  string        `json:"temp_li_id"`
 }
 
 // client & serve 的消息体
@@ -89,6 +91,8 @@ const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
 const msgTypePrivateChat = 5   // 私聊
+const msgTypeRecall = 6        // 消息撤回
+const msgTypeSendAck = 7       // 消息发送确认
 
 const roomCount = 6 // 房间总数
 
@@ -264,6 +268,17 @@ func write(done <-chan struct{}) {
 			switch cl.Status {
 			case msgTypeOnline, msgTypeSend:
 				notify(cl.Conn, string(serveMsgStr))
+				if cl.Status == msgTypeSend {
+					ackMsg := msg{
+						Status: msgTypeSendAck,
+						Data:   cl.Data,
+						Conn:   cl.Conn,
+					}
+					ackMsgStr, _ := json.Marshal(ackMsg)
+					chNotify <- 1
+					cl.Conn.WriteMessage(websocket.TextMessage, ackMsgStr)
+					<-chNotify
+				}
 			case msgTypeGetOnlineUser:
 				chNotify <- 1
 				cl.Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
@@ -274,7 +289,16 @@ func write(done <-chan struct{}) {
 				if toC != nil {
 					toC.(wsClients).Conn.WriteMessage(websocket.TextMessage, serveMsgStr)
 				}
+				ackMsg := msg{
+					Status: msgTypeSendAck,
+					Data:   cl.Data,
+					Conn:   cl.Conn,
+				}
+				ackMsgStr, _ := json.Marshal(ackMsg)
+				cl.Conn.WriteMessage(websocket.TextMessage, ackMsgStr)
 				<-chNotify
+			case msgTypeRecall:
+				notify(cl.Conn, string(serveMsgStr))
 			}
 		case o := <-offline:
 			disconnect(o)
@@ -427,6 +451,7 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 	content := clientMsg.Data.Content
 	toUidStr := clientMsg.Data.ToUid
 	imageUrl := clientMsg.Data.ImageUrl
+	tempLiId := clientMsg.Data.TempLiId
 	clientMsgLock.Unlock()
 
 	roomIdInt, _ := strconv.Atoi(roomId)
@@ -438,6 +463,7 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 		Uid:      uid,
 		RoomId:   roomId,
 		Time:     time.Now().UnixNano() / 1e6, // 13位  10位 => now.Unix()
+		TempLiId: tempLiId,
 	}
 
 	if status == msgTypeSend || status == msgTypePrivateChat {
@@ -454,9 +480,10 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 		// 保存消息
 		intUid, _ := strconv.Atoi(uid)
 
+		var savedMsg models.Message
 		if imageUrl != "" {
 			// 存在图片
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
@@ -464,20 +491,24 @@ func formatServeMsgStr(status int, conn *websocket.Conn) ([]byte, msg) {
 				"image_url":  imageUrl,
 			})
 		} else {
-			models.SaveContent(map[string]interface{}{
+			savedMsg = models.SaveContent(map[string]interface{}{
 				"user_id":    intUid,
 				"to_user_id": toUid,
 				"content":    data.Content,
 				"room_id":    data.RoomId,
 			})
 		}
-
+		data.MessageId = int(savedMsg.ID)
 	}
 
 	if status == msgTypeGetOnlineUser {
 		ro := rooms[roomIdInt]
 		data.Count = len(ro)
 		data.List = ro
+	}
+
+	if status == msgTypeRecall {
+		data.MessageId = clientMsg.Data.MessageId
 	}
 
 	jsonStrServeMsg := msg{
