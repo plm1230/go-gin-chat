@@ -245,11 +245,29 @@ ul{
 .rooms .room_list{
 	margin-top: 35px;
 }
+.rooms .room_list a{
+	position: relative;
+}
 .rooms .room_list a>span {
 	position: absolute;
 	bottom: 30px;
 	right: 30px;
 	color: #272;
+}
+.rooms .room_list a .unread-badge {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	background-color: #ff4d4f;
+	color: #fff;
+	font-size: 12px;
+	font-weight: bold;
+	min-width: 20px;
+	height: 20px;
+	line-height: 20px;
+	padding: 0 4px;
+	border-radius: 10px;
+	text-align: center;
 }
 
 

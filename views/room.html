@@ -16,7 +16,7 @@
 <div class="scrollbar-macosx">
     <div class="header">
         <div class="toptext">
-            <a href="/home">
+            <a href="/home" id="back-home">
                 <span class="glyphicon glyphicon-arrow-left"></span> 返回大厅
             </a>
         </div>
@@ -145,6 +145,15 @@
             avatar_id : {{ .user_info.avatar_id }},
         }
         WebSocketConnect(userInfo)
+
+        // 清除未读消息
+        $.get('/clear-unread?room_id={{ .room_id }}');
+
+        // 返回大厅时强制刷新页面以更新未读红点
+        $('#back-home').on('click', function(e) {
+            e.preventDefault();
+            window.location.href = '/home?_t=' + new Date().getTime();
+        });
 
         // 滚动到底部
         toLow();
