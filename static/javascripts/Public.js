@@ -162,6 +162,30 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						layer.msg(received_msg.data.username+'：'+ received_msg.data.content);
 					}
 					break;
+				case 6:
+					// 消息撤回
+					var messageId = received_msg.data.message_id;
+					var li = $('li[data-message-id="' + messageId + '"]');
+					if (li.length > 0) {
+						li.find('div').last().html('<div class="recalled-msg">对方撤回了一条消息</div>');
+					}
+					break;
+				case 7:
+					// 消息发送确认，更新消息ID并添加撤回按钮
+					var messageId = received_msg.data.message_id;
+					var tempLiId = received_msg.data.temp_li_id;
+					if (tempLiId && messageId) {
+						var li = $('#' + tempLiId);
+						if (li.length > 0) {
+							li.attr('data-message-id', messageId);
+							li.attr('data-created-at', _time(received_msg.data.time));
+							var contentDiv = li.find('div').last();
+							var content = contentDiv.html();
+							contentDiv.html(content + ' <span class="recall-btn" onclick="recallMessage(' + messageId + ')" title="撤回消息" style="cursor:pointer;margin-left:5px;color:#888;font-size:12px;">[撤回]</span>');
+							setTimeout(function() { showRecallButtons(); }, 100);
+						}
+					}
+					break;
 				default:
 			}
 			// console.log("数据已接收...", received_msg);
@@ -332,7 +356,7 @@ $(document).ready(function(){
 				status = 5
 			}
 
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
+			let liId = sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
 
 			let send_data = JSON.stringify({
 				"status": status,
@@ -344,6 +368,7 @@ $(document).ready(function(){
 					"image_url": res.data.url,
 					"content": str,
 					"to_uid" : to_uid,
+					"temp_li_id": liId
 				}
 			})
 
@@ -387,7 +412,7 @@ $(document).ready(function(){
 			}
 
 
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
+			let liId = sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
 
 			let send_data = JSON.stringify({
 				"status": status,
@@ -399,6 +424,7 @@ $(document).ready(function(){
 					"content": str,
 					"image_url" : "",
 					"to_uid" : to_uid,
+					"temp_li_id": liId
 				}
 			})
 
@@ -497,7 +523,9 @@ $(document).ready(function(){
 
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			let liId = 'temp-msg-' + Date.now()
+			$('.main .chat_info').html($('.main .chat_info').html() + '<li id="' + liId + '" class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message +'</div></li>');
+			return liId;
 		}
 	}
 	$('.text input').keypress(function(e) {
@@ -540,5 +568,60 @@ function toLow() {
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
 }
+
+function recallMessage(messageId) {
+	$.ajax({
+		url: '/recall',
+		type: 'POST',
+		data: {
+			message_id: messageId
+		},
+		success: function(res) {
+			if (res.code === 0) {
+				layer.msg('撤回成功');
+				var li = $('li[data-message-id="' + messageId + '"]');
+				li.find('.recalled-msg').remove();
+				li.find('div').last().html('<div class="recalled-msg">你撤回了一条消息</div>');
+				if (!isPrivateChat()) {
+					var recallData = JSON.stringify({
+						"status": 6,
+						"data": {
+							"uid": $('.room').attr('data-uid').toString(),
+							"room_id": $('.room').attr('data-room_id'),
+							"message_id": messageId
+						}
+					});
+					ws.send(recallData);
+				}
+			} else {
+				layer.msg(res.message || '撤回失败');
+			}
+		},
+		error: function() {
+			layer.msg('网络错误，请重试');
+		}
+	});
+}
+
+function canRecallMessage(createdAt) {
+	var msgTime = new Date(createdAt.replace(/-/g, '/')).getTime();
+	var now = new Date().getTime();
+	var diff = (now - msgTime) / 1000 / 60;
+	return diff <= 2;
+}
+
+function showRecallButtons() {
+	$('li.right').each(function() {
+		var createdAt = $(this).attr('data-created-at');
+		var recallBtn = $(this).find('.recall-btn');
+		if (createdAt && canRecallMessage(createdAt)) {
+			recallBtn.show();
+		} else {
+			recallBtn.hide();
+		}
+	});
+}
+
+setInterval(showRecallButtons, 30000);
 
 

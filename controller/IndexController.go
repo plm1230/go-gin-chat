@@ -11,7 +11,6 @@ import (
 )
 
 func Index(c *gin.Context) {
-	// 已登录跳转room界面，多页面应该考虑放在中间件实现
 	userInfo := user_service.GetUserInfo(c)
 	if len(userInfo) > 0 {
 		c.Redirect(http.StatusFound, "/home")
@@ -126,5 +125,44 @@ func Pagination(c *gin.Context) {
 		"data": map[string]interface{}{
 			"list": msgList,
 		},
+	})
+}
+
+func RecallMessage(c *gin.Context) {
+	messageIdStr := c.PostForm("message_id")
+	messageId, err := strconv.Atoi(messageIdStr)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code":    -1,
+			"message": "消息ID无效",
+		})
+		return
+	}
+
+	userInfo := user_service.GetUserInfo(c)
+	userId := int(userInfo["uid"].(uint))
+
+	canRecall, msg := message_service.CanRecallMessage(messageId, userId)
+	if !canRecall {
+		c.JSON(http.StatusOK, gin.H{
+			"code":    -1,
+			"message": msg,
+		})
+		return
+	}
+
+	err = message_service.RecallMessage(messageId, userId)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"code":    -1,
+			"message": "撤回失败，可能已超过2分钟",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code":       0,
+		"message":    "撤回成功",
+		"message_id": messageId,
 	})
 }
