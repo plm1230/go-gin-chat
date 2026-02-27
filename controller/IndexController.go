@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
@@ -35,14 +36,28 @@ func Logout(c *gin.Context) {
 
 func Home(c *gin.Context) {
 	userInfo := user_service.GetUserInfo(c)
-	rooms := []map[string]interface{}{
-		{"id": 1, "num": primary.OnlineRoomUserCount(1)},
-		{"id": 2, "num": primary.OnlineRoomUserCount(2)},
-		{"id": 3, "num": primary.OnlineRoomUserCount(3)},
-		{"id": 4, "num": primary.OnlineRoomUserCount(4)},
-		{"id": 5, "num": primary.OnlineRoomUserCount(5)},
-		{"id": 6, "num": primary.OnlineRoomUserCount(6)},
+
+	// 获取用户未读消息数量
+	var unreadCounts map[int]int
+	if uid, ok := userInfo["uid"]; ok && uid != nil {
+		unreadCounts = models.GetAllUnreadCounts(int(uid.(uint)))
+	} else {
+		unreadCounts = map[int]int{1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
 	}
+
+	rooms := []map[string]interface{}{
+		{"id": 1, "num": primary.OnlineRoomUserCount(1), "unread": unreadCounts[1]},
+		{"id": 2, "num": primary.OnlineRoomUserCount(2), "unread": unreadCounts[2]},
+		{"id": 3, "num": primary.OnlineRoomUserCount(3), "unread": unreadCounts[3]},
+		{"id": 4, "num": primary.OnlineRoomUserCount(4), "unread": unreadCounts[4]},
+		{"id": 5, "num": primary.OnlineRoomUserCount(5), "unread": unreadCounts[5]},
+		{"id": 6, "num": primary.OnlineRoomUserCount(6), "unread": unreadCounts[6]},
+	}
+
+	// 禁用缓存，确保浏览器回退时重新加载页面
+	c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+	c.Header("Pragma", "no-cache")
+	c.Header("Expires", "0")
 
 	c.HTML(http.StatusOK, "index.html", gin.H{
 		"rooms":     rooms,
@@ -62,6 +77,12 @@ func Room(c *gin.Context) {
 
 	userInfo := user_service.GetUserInfo(c)
 	msgList := message_service.GetLimitMsg(roomId, 0)
+
+	// 标记聊天室为已读
+	if uid, ok := userInfo["uid"]; ok && uid != nil {
+		roomIdInt, _ := strconv.Atoi(roomId)
+		models.MarkRoomAsRead(int(uid.(uint)), roomIdInt)
+	}
 
 	c.HTML(http.StatusOK, "room.html", gin.H{
 		"user_info":      userInfo,

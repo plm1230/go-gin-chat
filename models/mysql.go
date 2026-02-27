@@ -4,13 +4,16 @@ import (
 	"github.com/spf13/viper"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 var ChatDB *gorm.DB
 
-func InitDB()  {
+func InitDB() {
 	// 参考 https://github.com/go-sql-driver/mysql#dsn-data-source-name 获取详情
 	dsn := viper.GetString(`mysql.dsn`)
-	ChatDB, _ = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	ChatDB, _ = gorm.Open(mysql.Open(dsn), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
 	return
 }
