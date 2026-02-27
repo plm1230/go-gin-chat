@@ -2,6 +2,7 @@ package controller
 
 import (
 	"github.com/gin-gonic/gin"
+	"go-gin-chat/models"
 	"go-gin-chat/services/helper"
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
@@ -35,13 +36,19 @@ func Logout(c *gin.Context) {
 
 func Home(c *gin.Context) {
 	userInfo := user_service.GetUserInfo(c)
-	rooms := []map[string]interface{}{
-		{"id": 1, "num": primary.OnlineRoomUserCount(1)},
-		{"id": 2, "num": primary.OnlineRoomUserCount(2)},
-		{"id": 3, "num": primary.OnlineRoomUserCount(3)},
-		{"id": 4, "num": primary.OnlineRoomUserCount(4)},
-		{"id": 5, "num": primary.OnlineRoomUserCount(5)},
-		{"id": 6, "num": primary.OnlineRoomUserCount(6)},
+	userId := int(userInfo["uid"].(uint))
+
+	rooms := []map[string]interface{}{}
+	for i := 1; i <= 6; i++ {
+		unreadCount := models.GetUnreadCount(userId, i)
+		if unreadCount > 99 {
+			unreadCount = 99
+		}
+		rooms = append(rooms, map[string]interface{}{
+			"id":           i,
+			"num":          primary.OnlineRoomUserCount(i),
+			"unread_count": unreadCount,
+		})
 	}
 
 	c.HTML(http.StatusOK, "index.html", gin.H{
@@ -62,6 +69,11 @@ func Room(c *gin.Context) {
 
 	userInfo := user_service.GetUserInfo(c)
 	msgList := message_service.GetLimitMsg(roomId, 0)
+
+	roomIdInt, _ := strconv.Atoi(roomId)
+	userId := int(userInfo["uid"].(uint))
+	maxMsgId := models.GetMaxMsgId(roomIdInt)
+	models.UpdateUserRoomRead(userId, roomIdInt, maxMsgId)
 
 	c.HTML(http.StatusOK, "room.html", gin.H{
 		"user_info":      userInfo,
@@ -125,6 +137,27 @@ func Pagination(c *gin.Context) {
 		"code": 0,
 		"data": map[string]interface{}{
 			"list": msgList,
+		},
+	})
+}
+
+func GetUnreadCount(c *gin.Context) {
+	userInfo := user_service.GetUserInfo(c)
+	userId := int(userInfo["uid"].(uint))
+
+	unreadCounts := map[int]int64{}
+	for i := 1; i <= 6; i++ {
+		count := models.GetUnreadCount(userId, i)
+		if count > 99 {
+			count = 99
+		}
+		unreadCounts[i] = count
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"code": 0,
+		"data": map[string]interface{}{
+			"unread_counts": unreadCounts,
 		},
 	})
 }
