@@ -36,7 +36,7 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 			"status": toUserInfo ? 5 : 1,
 			"data": {
 				"uid": userInfo.uid.toString(),
-				"room_id": userInfo.room_id,
+				"room_id": userInfo.room_id.toString(),
 				"avatar_id": userInfo.avatar_id,
 				"username": userInfo.username,
 				"to_user": toUserInfo
