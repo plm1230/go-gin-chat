@@ -292,6 +292,10 @@ func handleConnClients(c *websocket.Conn) {
 	clientMsgLock.Unlock()
 
 	roomIdInt, _ := strconv.Atoi(roomId)
+	uidInt, _ := strconv.Atoi(uid)
+
+	maxMsgId := models.GetMaxMsgId(roomIdInt)
+	models.UpdateLastSeenMsgId(uidInt, roomIdInt, maxMsgId)
 
 	objColl := collection.NewObjCollection(rooms[roomIdInt])
 
