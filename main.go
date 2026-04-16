@@ -28,6 +28,7 @@ func init() {
 	}
 
 	models.InitDB()
+	models.InitUnreadMessage()
 }
 
 func main() {
