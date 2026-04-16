@@ -254,12 +254,13 @@ ul{
 
 .rooms .room_list .thumbnail {
 	position: relative;
+	overflow: visible;
 }
 
 .rooms .room_list .unread-badge {
 	position: absolute;
-	top: 10px;
-	right: 10px;
+	top: -5px;
+	right: -5px;
 	background-color: #ff4d4f;
 	color: white;
 	border-radius: 10px;
@@ -269,8 +270,7 @@ ul{
 	text-align: center;
 	font-size: 12px;
 	font-weight: bold;
-	z-index: 10;
-	display: none;
+	z-index: 9999;
 }
 
 
