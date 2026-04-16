@@ -7,6 +7,7 @@ import (
 	"go-gin-chat/services/message_service"
 	"go-gin-chat/services/user_service"
 	"go-gin-chat/ws/primary"
+	"log"
 	"net/http"
 	"strconv"
 )
@@ -42,11 +43,14 @@ func Home(c *gin.Context) {
 		uid = int(userInfo["uid"].(uint))
 	}
 	
+	log.Println("DEBUG: Home - uid:", uid)
+	
 	if uid > 0 {
 		models.InitUserUnreadCounts(uid)
 	}
 	
 	unreadCounts := models.GetAllUnreadCounts(uid)
+	log.Println("DEBUG: Home - unreadCounts:", unreadCounts)
 	
 	rooms := []map[string]interface{}{
 		{"id": 1, "num": primary.OnlineRoomUserCount(1), "unread": unreadCounts[1]},
@@ -56,6 +60,8 @@ func Home(c *gin.Context) {
 		{"id": 5, "num": primary.OnlineRoomUserCount(5), "unread": unreadCounts[5]},
 		{"id": 6, "num": primary.OnlineRoomUserCount(6), "unread": unreadCounts[6]},
 	}
+	
+	log.Println("DEBUG: Home - rooms:", rooms)
 
 	c.HTML(http.StatusOK, "index.html", gin.H{
 		"rooms":     rooms,
