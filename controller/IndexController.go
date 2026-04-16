@@ -42,6 +42,10 @@ func Home(c *gin.Context) {
 		uid = int(userInfo["uid"].(uint))
 	}
 	
+	if uid > 0 {
+		models.InitUserUnreadCounts(uid)
+	}
+	
 	unreadCounts := models.GetAllUnreadCounts(uid)
 	
 	rooms := []map[string]interface{}{
