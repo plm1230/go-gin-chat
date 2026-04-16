@@ -252,6 +252,27 @@ ul{
 	color: #272;
 }
 
+.rooms .room_list .thumbnail {
+	position: relative;
+	overflow: visible;
+}
+
+.rooms .room_list .unread-badge {
+	position: absolute;
+	top: -5px;
+	right: -5px;
+	background-color: #ff4d4f;
+	color: white;
+	border-radius: 10px;
+	min-width: 20px;
+	height: 20px;
+	line-height: 20px;
+	text-align: center;
+	font-size: 12px;
+	font-weight: bold;
+	z-index: 9999;
+}
+
 
  /*  -------------------------------------------------------room------------------------------- */
 
