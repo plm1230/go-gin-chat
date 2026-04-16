@@ -65,7 +65,7 @@ func GetUnreadCount(userId, roomId int) int {
 	}
 	
 	var count int64
-	ChatDB.Model(&Message{}).Where("room_id = ? AND to_user_id = 0 AND id > ?", roomId, unread.LastSeenMsgId).Count(&count)
+	ChatDB.Model(&Message{}).Where("room_id = ? AND to_user_id = 0 AND id > ? AND user_id != ?", roomId, unread.LastSeenMsgId, userId).Count(&count)
 	
 	if count > 99 {
 		return 99
