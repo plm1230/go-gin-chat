@@ -16,6 +16,22 @@ func InitUnreadMessage() {
 	ChatDB.AutoMigrate(&UnreadMessage{})
 }
 
+func InitUserUnreadCounts(userId int) {
+	for roomId := 1; roomId <= 6; roomId++ {
+		var unread UnreadMessage
+		result := ChatDB.Where("user_id = ? AND room_id = ?", userId, roomId).First(&unread)
+		
+		if result.Error == gorm.ErrRecordNotFound {
+			maxMsgId := GetMaxMsgId(roomId)
+			ChatDB.Create(&UnreadMessage{
+				UserId:        userId,
+				RoomId:        roomId,
+				LastSeenMsgId: maxMsgId,
+			})
+		}
+	}
+}
+
 func GetMaxMsgId(roomId int) uint {
 	var message Message
 	result := ChatDB.Where("room_id = ? AND to_user_id = 0", roomId).Order("id desc").First(&message)
