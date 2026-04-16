@@ -570,6 +570,37 @@ $(document).ready(function(){
 		}
 	});
 
+	function checkHistoryMessages() {
+		$('.chat_info li[data-is-mine="true"]').each(function() {
+			let $li = $(this);
+			let isRecalled = $li.attr('data-is-recalled');
+			if (isRecalled === 'true' || isRecalled === '1') {
+				return;
+			}
+			
+			let createdAt = $li.attr('data-created-at');
+			if (!createdAt) {
+				return;
+			}
+			
+			try {
+				let msgTimestamp = parseInt(createdAt) * 1000;
+				let now = new Date().getTime();
+				let diffMinutes = (now - msgTimestamp) / (1000 * 60);
+				
+				if (diffMinutes <= 2) {
+					if ($li.find('.recall-btn').length === 0) {
+						$li.find('i').after('<span class="recall-btn" style="cursor: pointer; color: #1890ff; margin-left: 10px; font-size: 12px;">撤回</span>');
+					}
+				}
+			} catch (e) {
+				console.log('解析时间失败:', createdAt);
+			}
+		});
+	}
+
+	checkHistoryMessages();
+
 });
 
 function getQueryVariable(variable)
