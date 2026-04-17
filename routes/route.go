@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
 	"go-gin-chat/controller"
+	"go-gin-chat/services/github_service"
 	"go-gin-chat/services/session"
 	"go-gin-chat/static"
 	"go-gin-chat/ws/primary"
@@ -29,6 +30,9 @@ func InitRoute() *gin.Engine {
 		sr.POST("/login", controller.Login)
 		sr.GET("/logout", controller.Logout)
 		sr.GET("/ws", primary.Start)
+
+		sr.GET("/auth/github", github_service.GithubLogin)
+		sr.GET("/auth/github/callback", github_service.GithubCallback)
 
 		authorized := sr.Group("/", session.AuthSessionMiddle())
 		{

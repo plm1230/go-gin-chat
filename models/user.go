@@ -11,6 +11,7 @@ type User struct {
 	Username  string `json:"username"`
 	Password  string `json:"password"`
 	AvatarId  string `json:"avatar_id"`
+	GithubID  int64  `json:"github_id" gorm:"uniqueIndex"`
 	CreatedAt time.Time `time_format:"2006-01-02 15:04:05"`
 	UpdatedAt time.Time `time_format:"2006-01-02 15:04:05"`
 }
@@ -37,6 +38,22 @@ func FindUserByField(field, value string) User {
 		ChatDB.Where(field+" = ?", value).First(&u)
 	}
 
+	return u
+}
+
+func FindUserByGithubID(githubID int64) User {
+	var u User
+	ChatDB.Where("github_id = ?", githubID).First(&u)
+	return u
+}
+
+func AddGithubUser(githubID int64, username, avatarID string) User {
+	var u User
+	u.GithubID = githubID
+	u.Username = username
+	u.AvatarId = avatarID
+	u.Password = ""
+	ChatDB.Create(&u)
 	return u
 }
 

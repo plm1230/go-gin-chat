@@ -30,11 +30,19 @@ CREATE TABLE `users`  (
   `username` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '昵称',
   `password` varchar(125) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '密码',
   `avatar_id` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '1' COMMENT '头像ID',
+  `github_id` bigint(20) NULL DEFAULT NULL COMMENT 'GitHub用户ID',
   `created_at` datetime(0) NULL DEFAULT NULL,
   `updated_at` datetime(0) NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP(0),
   `deleted_at` datetime(0) NULL DEFAULT NULL,
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `username`(`username`) USING BTREE
+  UNIQUE INDEX `username`(`username`) USING BTREE,
+  UNIQUE INDEX `idx_github_id`(`github_id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- 为已存在的表添加github_id字段 (如果表已存在)
+-- ----------------------------
+-- ALTER TABLE `users` ADD COLUMN `github_id` bigint(20) NULL DEFAULT NULL COMMENT 'GitHub用户ID';
+-- ALTER TABLE `users` ADD UNIQUE INDEX `idx_github_id`(`github_id`) USING BTREE;
 
 SET FOREIGN_KEY_CHECKS = 1;

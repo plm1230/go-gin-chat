@@ -53,6 +53,21 @@ func HasSession(c *gin.Context) bool {
 	return true
 }
 
+func SetState(c *gin.Context, state string) {
+	session := sessions.Default(c)
+	session.Set("oauth_state", state)
+	session.Save()
+}
+
+func GetState(c *gin.Context) string {
+	session := sessions.Default(c)
+	state := session.Get("oauth_state")
+	if state == nil {
+		return ""
+	}
+	return state.(string)
+}
+
 func AuthSessionMiddle() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		session := sessions.Default(c)
