@@ -2,8 +2,6 @@ package ws
 
 import (
 	"encoding/json"
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
 	"go-gin-chat/models"
 	"go-gin-chat/services/link_preview"
 	"log"
@@ -11,13 +9,36 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 )
+
+func getUidFromData(data map[string]interface{}) float64 {
+	uidVal := data["uid"]
+	switch v := uidVal.(type) {
+	case float64:
+		return v
+	case string:
+		uid, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return 0
+		}
+		return uid
+	default:
+		return 0
+	}
+}
+
+func formatUid(uid float64) string {
+	return strconv.FormatFloat(uid, 'f', -1, 64)
+}
 
 type Serve struct {
 	ServeInterface
 }
 
-func (serve *Serve) RunWs(gin *gin.Context)  {
+func (serve *Serve) RunWs(gin *gin.Context) {
 	Run(gin)
 }
 
@@ -25,7 +46,7 @@ func (serve *Serve) GetOnlineUserCount() int {
 	return GetOnlineUserCount()
 }
 
-func (serve *Serve) GetOnlineRoomUserCount(roomId int) int  {
+func (serve *Serve) GetOnlineRoomUserCount(roomId int) int {
 	return GetOnlineRoomUserCount(roomId)
 }
 
@@ -70,7 +91,7 @@ const msgTypeOnline = 1        // 上线
 const msgTypeOffline = 2       // 离线
 const msgTypeSend = 3          // 消息发送
 const msgTypeGetOnlineUser = 4 // 获取用户列表
-const msgTypePrivateChat = 5  // 私聊
+const msgTypePrivateChat = 5   // 私聊
 
 const roomCount = 6 // 房间总数
 
@@ -162,9 +183,11 @@ func findToUserCoonClient() interface{} {
 // 处理建立连接的用户
 func handleConnClients(c *websocket.Conn) {
 	roomId, roomIdInt := getRoomId()
+	data := clientMsg.Data.(map[string]interface{})
+	uid := getUidFromData(data)
 
 	for cKey, wcl := range rooms[roomIdInt] {
-		if wcl.Uid == clientMsg.Data.(map[string]interface{})["uid"].(float64) {
+		if wcl.Uid == uid {
 			mutex.Lock()
 			// 通知当前用户下线
 			wcl.Conn.WriteMessage(websocket.TextMessage, []byte(`{"status":-1,"data":[]}`))
@@ -178,10 +201,10 @@ func handleConnClients(c *websocket.Conn) {
 	rooms[roomIdInt] = append(rooms[roomIdInt], wsClients{
 		Conn:       c,
 		RemoteAddr: c.RemoteAddr().String(),
-		Uid:        clientMsg.Data.(map[string]interface{})["uid"].(float64),
-		Username:   clientMsg.Data.(map[string]interface{})["username"].(string),
+		Uid:        uid,
+		Username:   data["username"].(string),
 		RoomId:     roomId,
-		AvatarId:   clientMsg.Data.(map[string]interface{})["avatar_id"].(string),
+		AvatarId:   data["avatar_id"].(string),
 	})
 	mutex.Unlock()
 }
@@ -226,19 +249,21 @@ func disconnect(conn *websocket.Conn) {
 func formatServeMsgStr(status int) []byte {
 
 	roomId, roomIdInt := getRoomId()
+	clientData := clientMsg.Data.(map[string]interface{})
+	uid := getUidFromData(clientData)
 
 	data := map[string]interface{}{
-		"username": clientMsg.Data.(map[string]interface{})["username"].(string),
-		"uid":      clientMsg.Data.(map[string]interface{})["uid"].(float64),
+		"username": clientData["username"].(string),
+		"uid":      uid,
 		"room_id":  roomId,
 		"time":     time.Now().UnixNano() / 1e6, // 13位  10位 => now.Unix()
 	}
 
 	if status == msgTypeSend || status == msgTypePrivateChat {
-		data["avatar_id"] = clientMsg.Data.(map[string]interface{})["avatar_id"].(string)
-		data["content"] = clientMsg.Data.(map[string]interface{})["content"].(string)
+		data["avatar_id"] = clientData["avatar_id"].(string)
+		data["content"] = clientData["content"].(string)
 
-		toUidStr := clientMsg.Data.(map[string]interface{})["to_uid"].(string)
+		toUidStr := clientData["to_uid"].(string)
 		toUid, _ := strconv.Atoi(toUidStr)
 
 		// 检测消息内容中的URL并获取链接预览
@@ -252,47 +277,43 @@ func formatServeMsgStr(status int) []byte {
 			}
 		}
 
+		// 保存消息
+		intUid := int(uid)
+
 		// 如果有链接预览，添加到消息数据中
 		if linkPreviewData != nil {
 			linkPreviewJSON, _ := json.Marshal(linkPreviewData)
 			data["link_preview"] = linkPreviewData
-			
-			// 保存消息
-			stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
-			intUid, _ := strconv.Atoi(stringUid)
 
-			if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
+			if _, ok := clientData["image_url"]; ok {
 				// 存在图片
 				models.SaveContent(map[string]interface{}{
-					"user_id":     intUid,
-					"to_user_id":  toUid,
-					"content":     data["content"],
-					"room_id":     data["room_id"],
-					"image_url":   clientMsg.Data.(map[string]interface{})["image_url"].(string),
+					"user_id":      intUid,
+					"to_user_id":   toUid,
+					"content":      data["content"],
+					"room_id":      data["room_id"],
+					"image_url":    clientData["image_url"].(string),
 					"link_preview": string(linkPreviewJSON),
 				})
 			} else {
 				models.SaveContent(map[string]interface{}{
-					"user_id":     intUid,
-					"to_user_id":  toUid,
-					"room_id":     data["room_id"],
-					"content":     data["content"],
+					"user_id":      intUid,
+					"to_user_id":   toUid,
+					"room_id":      data["room_id"],
+					"content":      data["content"],
 					"link_preview": string(linkPreviewJSON),
 				})
 			}
 		} else {
 			// 保存消息（没有链接预览）
-			stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
-			intUid, _ := strconv.Atoi(stringUid)
-
-			if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
+			if _, ok := clientData["image_url"]; ok {
 				// 存在图片
 				models.SaveContent(map[string]interface{}{
 					"user_id":    intUid,
 					"to_user_id": toUid,
 					"content":    data["content"],
 					"room_id":    data["room_id"],
-					"image_url":  clientMsg.Data.(map[string]interface{})["image_url"].(string),
+					"image_url":  clientData["image_url"].(string),
 				})
 			} else {
 				models.SaveContent(map[string]interface{}{
