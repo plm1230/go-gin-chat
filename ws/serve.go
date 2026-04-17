@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"go-gin-chat/models"
+	"go-gin-chat/services/link_preview"
 	"log"
 	"net/http"
 	"strconv"
@@ -189,9 +190,7 @@ func handleConnClients(c *websocket.Conn) {
 func notify(conn *websocket.Conn, msg string) {
 	_, roomIdInt := getRoomId()
 	for _, con := range rooms[roomIdInt] {
-		if con.RemoteAddr != conn.RemoteAddr().String() {
-			con.Conn.WriteMessage(websocket.TextMessage, []byte(msg))
-		}
+		con.Conn.WriteMessage(websocket.TextMessage, []byte(msg))
 	}
 }
 
@@ -242,26 +241,67 @@ func formatServeMsgStr(status int) []byte {
 		toUidStr := clientMsg.Data.(map[string]interface{})["to_uid"].(string)
 		toUid, _ := strconv.Atoi(toUidStr)
 
-		// 保存消息
-		stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
-		intUid, _ := strconv.Atoi(stringUid)
+		// 检测消息内容中的URL并获取链接预览
+		urls := link_preview.ExtractURLs(data["content"].(string))
+		var linkPreviewData *link_preview.LinkPreview
+		if len(urls) > 0 {
+			var err error
+			linkPreviewData, err = link_preview.GetLinkPreview(urls[0])
+			if err != nil {
+				log.Println("获取链接预览失败:", err)
+			}
+		}
 
-		if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
-			// 存在图片
-			models.SaveContent(map[string]interface{}{
-				"user_id":    intUid,
-				"to_user_id": toUid,
-				"content":    data["content"],
-				"room_id":    data["room_id"],
-				"image_url":  clientMsg.Data.(map[string]interface{})["image_url"].(string),
-			})
+		// 如果有链接预览，添加到消息数据中
+		if linkPreviewData != nil {
+			linkPreviewJSON, _ := json.Marshal(linkPreviewData)
+			data["link_preview"] = linkPreviewData
+			
+			// 保存消息
+			stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
+			intUid, _ := strconv.Atoi(stringUid)
+
+			if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
+				// 存在图片
+				models.SaveContent(map[string]interface{}{
+					"user_id":     intUid,
+					"to_user_id":  toUid,
+					"content":     data["content"],
+					"room_id":     data["room_id"],
+					"image_url":   clientMsg.Data.(map[string]interface{})["image_url"].(string),
+					"link_preview": string(linkPreviewJSON),
+				})
+			} else {
+				models.SaveContent(map[string]interface{}{
+					"user_id":     intUid,
+					"to_user_id":  toUid,
+					"room_id":     data["room_id"],
+					"content":     data["content"],
+					"link_preview": string(linkPreviewJSON),
+				})
+			}
 		} else {
-			models.SaveContent(map[string]interface{}{
-				"user_id":    intUid,
-				"to_user_id": toUid,
-				"room_id":    data["room_id"],
-				"content":    data["content"],
-			})
+			// 保存消息（没有链接预览）
+			stringUid := strconv.FormatFloat(data["uid"].(float64), 'f', -1, 64)
+			intUid, _ := strconv.Atoi(stringUid)
+
+			if _, ok := clientMsg.Data.(map[string]interface{})["image_url"]; ok {
+				// 存在图片
+				models.SaveContent(map[string]interface{}{
+					"user_id":    intUid,
+					"to_user_id": toUid,
+					"content":    data["content"],
+					"room_id":    data["room_id"],
+					"image_url":  clientMsg.Data.(map[string]interface{})["image_url"].(string),
+				})
+			} else {
+				models.SaveContent(map[string]interface{}{
+					"user_id":    intUid,
+					"to_user_id": toUid,
+					"room_id":    data["room_id"],
+					"content":    data["content"],
+				})
+			}
 		}
 
 	}

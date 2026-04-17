@@ -106,10 +106,10 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+					if (!isPrivateChat())
 					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
+						let messageClass = received_msg.data.uid == userInfo.uid ? 'right' : 'left';
+						let messageHtml = '<li class="' + messageClass + '"><img src="/static/images/user/' +
 							received_msg.data.avatar_id +
 							'.png" alt=""><b>' +
 							received_msg.data.username +
@@ -117,7 +117,15 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 							time +
 							'</i><div class="aaa">' +
 							received_msg.data.content +
-							'</div></li>');
+							'</div>';
+						
+						// 添加链接预览卡片
+						if (received_msg.data.link_preview) {
+							messageHtml += generateLinkPreviewCard(received_msg.data.link_preview);
+						}
+						
+						messageHtml += '</li>';
+						chat_info.html(chat_info.html() + messageHtml);
 					}
 					break;
 				case -1:
@@ -332,8 +340,6 @@ $(document).ready(function(){
 				status = 5
 			}
 
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
-
 			let send_data = JSON.stringify({
 				"status": status,
 				"data": {
@@ -349,10 +355,6 @@ $(document).ready(function(){
 
 			console.log("send_data",send_data)
 			ws.send(send_data);
-
-
-			// 滚动条滚到最下面
-			toLow();
 
 			// 解决input上传文件选择同一文件change事件不生效
 			event.target.value=''
@@ -386,9 +388,6 @@ $(document).ready(function(){
 				status = 5
 			}
 
-
-			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
-
 			let send_data = JSON.stringify({
 				"status": status,
 				"data": {
@@ -403,10 +402,6 @@ $(document).ready(function(){
 			})
 
 			ws.send(send_data);
-
-			// 滚动条滚到最下面
-			toLow();
-
 		}
 
 		$("#emojionearea2")[0].emojioneArea.setText("")
@@ -539,6 +534,38 @@ function toLow() {
 	$('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').animate({
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
+}
+
+function generateLinkPreviewCard(linkPreview) {
+	if (!linkPreview || !linkPreview.url) {
+		return '';
+	}
+	
+	let cardHtml = '<a href="' + linkPreview.url + '" target="_blank" class="link-preview-card">';
+	
+	// 添加图片
+	if (linkPreview.image) {
+		cardHtml += '<img src="' + linkPreview.image + '" class="link-preview-image" alt="预览图片">';
+	}
+	
+	cardHtml += '<div class="link-preview-content">';
+	
+	// 添加标题
+	if (linkPreview.title) {
+		cardHtml += '<h4 class="link-preview-title">' + linkPreview.title + '</h4>';
+	}
+	
+	// 添加描述
+	if (linkPreview.description) {
+		cardHtml += '<p class="link-preview-description">' + linkPreview.description + '</p>';
+	}
+	
+	// 添加URL
+	cardHtml += '<p class="link-preview-url">' + linkPreview.url + '</p>';
+	
+	cardHtml += '</div></a>';
+	
+	return cardHtml;
 }
 
 
