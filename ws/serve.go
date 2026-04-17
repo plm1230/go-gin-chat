@@ -213,7 +213,9 @@ func handleConnClients(c *websocket.Conn) {
 func notify(conn *websocket.Conn, msg string) {
 	_, roomIdInt := getRoomId()
 	for _, con := range rooms[roomIdInt] {
-		con.Conn.WriteMessage(websocket.TextMessage, []byte(msg))
+		if con.RemoteAddr != conn.RemoteAddr().String() {
+			con.Conn.WriteMessage(websocket.TextMessage, []byte(msg))
+		}
 	}
 }
 

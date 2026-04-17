@@ -340,6 +340,8 @@ $(document).ready(function(){
 				status = 5
 			}
 
+			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
+
 			let send_data = JSON.stringify({
 				"status": status,
 				"data": {
@@ -355,6 +357,10 @@ $(document).ready(function(){
 
 			console.log("send_data",send_data)
 			ws.send(send_data);
+
+
+			// 滚动条滚到最下面
+			toLow();
 
 			// 解决input上传文件选择同一文件change事件不生效
 			event.target.value=''
@@ -388,6 +394,8 @@ $(document).ready(function(){
 				status = 5
 			}
 
+			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
+
 			let send_data = JSON.stringify({
 				"status": status,
 				"data": {
@@ -402,6 +410,9 @@ $(document).ready(function(){
 			})
 
 			ws.send(send_data);
+
+			// 滚动条滚到最下面
+			toLow();
 		}
 
 		$("#emojionearea2")[0].emojioneArea.setText("")
@@ -492,8 +503,51 @@ $(document).ready(function(){
 
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			
+			// 生成唯一的消息ID
+			let messageId = 'msg_' + Date.now();
+			
+			// 创建消息HTML
+			let messageHtml = '<li id="' + messageId + '" class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>';
+			
+			// 添加消息到聊天区域
+			$('.main .chat_info').html($('.main .chat_info').html() + messageHtml);
+			
+			// 检测消息中的URL并异步获取链接预览
+			let urls = extractURLs(message);
+			if (urls.length > 0) {
+				fetchLinkPreview(urls[0], messageId);
+			}
 		}
+	}
+	
+	// 从文本中提取URL
+	function extractURLs(text) {
+		let urlRegex = /(https?:\/\/[^\s]+)/g;
+		let matches = text.match(urlRegex);
+		return matches ? matches : [];
+	}
+	
+	// 异步获取链接预览
+	function fetchLinkPreview(url, messageId) {
+		$.ajax({
+			url: '/link-preview',
+			type: 'GET',
+			data: { url: url },
+			success: function(res) {
+				if (res.data && !res.error) {
+					// 生成链接预览卡片HTML
+					let previewCard = generateLinkPreviewCard(res.data);
+					if (previewCard) {
+						// 找到对应的消息元素并添加预览卡片
+						$('#' + messageId).append(previewCard);
+					}
+				}
+			},
+			error: function(xhr, status, error) {
+				console.log('获取链接预览失败:', error);
+			}
+		});
 	}
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
