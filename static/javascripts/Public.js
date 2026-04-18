@@ -106,10 +106,10 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 						'</span></li>');
 					break;
 				case 3:
-					if ( received_msg.data.uid != userInfo.uid && !isPrivateChat())
+					if (!isPrivateChat())
 					{
-						chat_info.html(chat_info.html() +
-							'<li class="left"><img src="/static/images/user/' +
+						let messageClass = received_msg.data.uid == userInfo.uid ? 'right' : 'left';
+						let messageHtml = '<li class="' + messageClass + '"><img src="/static/images/user/' +
 							received_msg.data.avatar_id +
 							'.png" alt=""><b>' +
 							received_msg.data.username +
@@ -117,7 +117,15 @@ function WebSocketConnect(userInfo,toUserInfo = null) {
 							time +
 							'</i><div class="aaa">' +
 							received_msg.data.content +
-							'</div></li>');
+							'</div>';
+						
+						// 添加链接预览卡片
+						if (received_msg.data.link_preview) {
+							messageHtml += generateLinkPreviewCard(received_msg.data.link_preview);
+						}
+						
+						messageHtml += '</li>';
+						chat_info.html(chat_info.html() + messageHtml);
 					}
 					break;
 				case -1:
@@ -386,7 +394,6 @@ $(document).ready(function(){
 				status = 5
 			}
 
-
 			sends_message($('.room').attr('data-username'), $('.room').attr('data-avatar_id'), str); // sends_message(昵称,头像id,聊天内容);
 
 			let send_data = JSON.stringify({
@@ -406,7 +413,6 @@ $(document).ready(function(){
 
 			// 滚动条滚到最下面
 			toLow();
-
 		}
 
 		$("#emojionearea2")[0].emojioneArea.setText("")
@@ -497,8 +503,51 @@ $(document).ready(function(){
 
 			let myDate = new Date();
 			let time = myDate.toLocaleDateString() + myDate.toLocaleTimeString()
-			$('.main .chat_info').html($('.main .chat_info').html() + '<li class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>');
+			
+			// 生成唯一的消息ID
+			let messageId = 'msg_' + Date.now();
+			
+			// 创建消息HTML
+			let messageHtml = '<li id="' + messageId + '" class="right"><img src="/static/images/user/' + userPortrait + '.png" alt=""><b>' + userName + '</b><i>'+ time +'</i><div class="">' + message  +'</div></li>';
+			
+			// 添加消息到聊天区域
+			$('.main .chat_info').html($('.main .chat_info').html() + messageHtml);
+			
+			// 检测消息中的URL并异步获取链接预览
+			let urls = extractURLs(message);
+			if (urls.length > 0) {
+				fetchLinkPreview(urls[0], messageId);
+			}
 		}
+	}
+	
+	// 从文本中提取URL
+	function extractURLs(text) {
+		let urlRegex = /(https?:\/\/[^\s]+)/g;
+		let matches = text.match(urlRegex);
+		return matches ? matches : [];
+	}
+	
+	// 异步获取链接预览
+	function fetchLinkPreview(url, messageId) {
+		$.ajax({
+			url: '/link-preview',
+			type: 'GET',
+			data: { url: url },
+			success: function(res) {
+				if (res.data && !res.error) {
+					// 生成链接预览卡片HTML
+					let previewCard = generateLinkPreviewCard(res.data);
+					if (previewCard) {
+						// 找到对应的消息元素并添加预览卡片
+						$('#' + messageId).append(previewCard);
+					}
+				}
+			},
+			error: function(xhr, status, error) {
+				console.log('获取链接预览失败:', error);
+			}
+		});
 	}
 	$('.text input').keypress(function(e) {
 		if (e.which == 13){
@@ -539,6 +588,38 @@ function toLow() {
 	$('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').animate({
 		scrollTop: $('.scrollbar-macosx.scroll-content.scroll-scrolly_visible').prop('scrollHeight')
 	}, 500);
+}
+
+function generateLinkPreviewCard(linkPreview) {
+	if (!linkPreview || !linkPreview.url) {
+		return '';
+	}
+	
+	let cardHtml = '<a href="' + linkPreview.url + '" target="_blank" class="link-preview-card">';
+	
+	// 添加图片
+	if (linkPreview.image) {
+		cardHtml += '<img src="' + linkPreview.image + '" class="link-preview-image" alt="预览图片">';
+	}
+	
+	cardHtml += '<div class="link-preview-content">';
+	
+	// 添加标题
+	if (linkPreview.title) {
+		cardHtml += '<h4 class="link-preview-title">' + linkPreview.title + '</h4>';
+	}
+	
+	// 添加描述
+	if (linkPreview.description) {
+		cardHtml += '<p class="link-preview-description">' + linkPreview.description + '</p>';
+	}
+	
+	// 添加URL
+	cardHtml += '<p class="link-preview-url">' + linkPreview.url + '</p>';
+	
+	cardHtml += '</div></a>';
+	
+	return cardHtml;
 }
 
 
