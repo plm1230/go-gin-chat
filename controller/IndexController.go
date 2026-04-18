@@ -29,6 +29,14 @@ func Login(c *gin.Context) {
 	user_service.Login(c)
 }
 
+func GitHubLogin(c *gin.Context) {
+	user_service.GitHubLogin(c)
+}
+
+func GitHubCallback(c *gin.Context) {
+	user_service.GitHubCallback(c)
+}
+
 func Logout(c *gin.Context) {
 	user_service.Logout(c)
 }

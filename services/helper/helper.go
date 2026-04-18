@@ -2,6 +2,7 @@ package helper
 
 import (
 	"crypto/md5"
+	"crypto/rand"
 	"encoding/hex"
 	"unicode/utf8"
 )
@@ -40,4 +41,13 @@ func Md5Encrypt(s string) string {
 
 func MbStrLen(str string) int {
 	return utf8.RuneCountInString(str)
+}
+
+func GenerateRandomString(length int) string {
+	bytes := make([]byte, length)
+	_, err := rand.Read(bytes)
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(bytes)[:length]
 }

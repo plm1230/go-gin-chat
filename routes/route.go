@@ -17,7 +17,7 @@ func InitRoute() *gin.Engine {
 	if viper.GetString(`app.debug_mod`) == "false" {
 		// live 模式 打包用
 		router.StaticFS("/static", http.FS(static.EmbedStatic))
-	}else{
+	} else {
 		// dev 开发用 避免修改静态资源需要重启服务
 		router.StaticFS("/static", http.Dir("static"))
 	}
@@ -29,6 +29,10 @@ func InitRoute() *gin.Engine {
 		sr.POST("/login", controller.Login)
 		sr.GET("/logout", controller.Logout)
 		sr.GET("/ws", primary.Start)
+
+		// GitHub OAuth 路由
+		sr.GET("/auth/github", controller.GitHubLogin)
+		sr.GET("/auth/github/callback", controller.GitHubCallback)
 
 		authorized := sr.Group("/", session.AuthSessionMiddle())
 		{
