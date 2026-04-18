@@ -7,12 +7,15 @@ import (
 
 type User struct {
 	gorm.Model
-	ID        uint
-	Username  string `json:"username"`
-	Password  string `json:"password"`
-	AvatarId  string `json:"avatar_id"`
-	CreatedAt time.Time `time_format:"2006-01-02 15:04:05"`
-	UpdatedAt time.Time `time_format:"2006-01-02 15:04:05"`
+	ID             uint
+	Username       string `json:"username"`
+	Password       string `json:"password"`
+	AvatarId       string `json:"avatar_id"`
+	GitHubID       int64  `json:"github_id"`
+	GitHubUsername string `json:"github_username"`
+	AvatarURL      string `json:"avatar_url"`
+	CreatedAt      time.Time `time_format:"2006-01-02 15:04:05"`
+	UpdatedAt      time.Time `time_format:"2006-01-02 15:04:05"`
 }
 
 func AddUser(value interface{}) User {
@@ -37,6 +40,31 @@ func FindUserByField(field, value string) User {
 		ChatDB.Where(field+" = ?", value).First(&u)
 	}
 
+	return u
+}
+
+func FindUserByGitHubID(githubID int64) User {
+	var u User
+	ChatDB.Where("github_id = ?", githubID).First(&u)
+	return u
+}
+
+func AddGitHubUser(value interface{}) User {
+	var u User
+	u.Username = value.(map[string]interface{})["username"].(string)
+	u.GitHubID = value.(map[string]interface{})["github_id"].(int64)
+	u.GitHubUsername = value.(map[string]interface{})["github_username"].(string)
+	u.AvatarURL = value.(map[string]interface{})["avatar_url"].(string)
+	u.AvatarId = "1"
+	ChatDB.Create(&u)
+	return u
+}
+
+func UpdateGitHubUser(u User, value interface{}) User {
+	u.Username = value.(map[string]interface{})["username"].(string)
+	u.GitHubUsername = value.(map[string]interface{})["github_username"].(string)
+	u.AvatarURL = value.(map[string]interface{})["avatar_url"].(string)
+	ChatDB.Save(&u)
 	return u
 }
 
